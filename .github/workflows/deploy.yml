@@ -1,15 +1,19 @@
-name: Deploy to GitHub Pages
+name: Deploy LUNAR
+
 on:
   push:
-    branches: [main]
+    branches: [main, master]
   workflow_dispatch:
+
 permissions:
   contents: read
   pages: write
   id-token: write
+
 concurrency:
   group: pages
   cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,44 +21,37 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Find project folder
-        id: proj
+        id: find
         run: |
-          echo "--- files in repo root ---"
-          ls -la
-          DIR=$(dirname "$(find . -maxdepth 3 -name package.json -not -path '*/node_modules/*' | head -n 1)")
-          if [ -z "$DIR" ] || [ "$DIR" = "." ] && [ ! -f package.json ]; then
-            echo "package.json پیدا نشد؛ آن را در مخزن بگذارید."
+          P=$(find . -name package.json -not -path "*/node_modules/*" | head -n 1)
+          if [ -z "$P" ]; then
+            echo "package.json not found. Files in repo:"
+            ls -R | head -n 60
             exit 1
           fi
-          echo "project dir: $DIR"
-          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          D=$(dirname "$P")
+          echo "dir=$D" >> "$GITHUB_OUTPUT"
+          echo "Project dir: $D"
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
 
       - name: Install
-        working-directory: ${{ steps.proj.outputs.dir }}
-        run: npm install
-
-      - name: Typecheck
-        working-directory: ${{ steps.proj.outputs.dir }}
-        run: npx tsc --noEmit
-        continue-on-error: true
+        working-directory: ${{ steps.find.outputs.dir }}
+        run: npm install --no-audit --no-fund
 
       - name: Build
-        working-directory: ${{ steps.proj.outputs.dir }}
+        working-directory: ${{ steps.find.outputs.dir }}
         run: npm run build
-        env:
-          BASE_PATH: /${{ github.event.repository.name }}/
 
-      - name: SPA fallback
-        working-directory: ${{ steps.proj.outputs.dir }}
-        run: cp dist/index.html dist/404.html
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
 
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: ${{ steps.proj.outputs.dir }}/dist
+          path: ${{ steps.find.outputs.dir }}/dist
 
   deploy:
     needs: build
