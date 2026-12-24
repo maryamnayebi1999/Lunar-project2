@@ -15,19 +15,47 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Find project folder
+        id: proj
+        run: |
+          echo "--- files in repo root ---"
+          ls -la
+          DIR=$(dirname "$(find . -maxdepth 3 -name package.json -not -path '*/node_modules/*' | head -n 1)")
+          if [ -z "$DIR" ] || [ "$DIR" = "." ] && [ ! -f package.json ]; then
+            echo "package.json پیدا نشد؛ آن را در مخزن بگذارید."
+            exit 1
+          fi
+          echo "project dir: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - run: npm install
-      - run: npx tsc --noEmit
+
+      - name: Install
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: npm install
+
+      - name: Typecheck
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: npx tsc --noEmit
         continue-on-error: true
-      - run: npm run build
+
+      - name: Build
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: npm run build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
-      - run: cp dist/index.html dist/404.html
+
+      - name: SPA fallback
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: cp dist/index.html dist/404.html
+
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: ${{ steps.proj.outputs.dir }}/dist
+
   deploy:
     needs: build
     runs-on: ubuntu-latest
