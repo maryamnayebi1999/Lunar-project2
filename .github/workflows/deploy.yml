@@ -20,18 +20,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Unzip project
+        run: |
+          Z=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
+          if [ -n "$Z" ]; then
+            echo "Extracting $Z"
+            mkdir -p _unz
+            unzip -o -q "$Z" -d _unz
+            # اگر ZIP یک پوشهٔ والد داشت، همان را ریشه بگیر
+            if [ ! -f _unz/package.json ] && [ "$(ls -A _unz | wc -l)" = "1" ] && [ -d "_unz/$(ls _unz)" ]; then
+              SRC="_unz/$(ls _unz)"
+            else
+              SRC="_unz"
+            fi
+            mkdir -p _app
+            cp -R "$SRC"/. _app/
+            # فایل‌های بیرون ZIP (اگر هست) هم اضافه می‌شوند، ولی روی ZIP اولویت ندارند
+            [ -d src ] && cp -Rn src _app/ || true
+          else
+            mkdir -p _app
+            rsync -a --exclude=_app --exclude=.git ./ _app/
+          fi
+
       - name: Find project folder
         id: find
         run: |
-          P=$(find . -name package.json -not -path "*/node_modules/*" | head -n 1)
+          P=$(find _app -name package.json -not -path "*/node_modules/*" | head -n 1)
           if [ -z "$P" ]; then
-            echo "package.json not found. Files in repo:"
-            ls -R | head -n 60
+            echo "package.json not found. Files:"
+            ls -laR _app | head -n 80
             exit 1
           fi
           D=$(dirname "$P")
           echo "dir=$D" >> "$GITHUB_OUTPUT"
           echo "Project dir: $D"
+          ls -la "$D"
 
       - uses: actions/setup-node@v4
         with:
