@@ -1,0 +1,5 @@
+{
+  "name": "LUNAR — Purple Moon",
+  "description": "پلنر هوشمند فارسی با تقویم جلالی، اتاق جادویی، دستیار ماه و تحلیل‌های هوشمند در همه بخش‌ها",
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
