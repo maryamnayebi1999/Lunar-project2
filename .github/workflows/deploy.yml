@@ -18,77 +18,35 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '20'
 
-      - name: Start timer
-        run: echo "START_TS=$(date +%s)" >> "$GITHUB_ENV"
-
-      - name: Install and Build LUNAR
-        id: buildsrc
+      - name: Install dependencies
         run: |
-          echo "STEP=1 - Install & Build" >> "$GITHUB_ENV"
-          if [ -f "package.json" ]; then
-            echo "Building directly from live repository root..."
-            if [ -f package-lock.json ]; then
-              npm ci
-            else
-              npm install --no-audit --no-fund
-            fi
-            if node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));process.exit(p.scripts&&p.scripts['build:pages']?0:1)"; then
-              npm run build:pages
-            else
-              npx vite build
-            fi
-            OUT_DIR="$GITHUB_WORKSPACE/dist"
+          if [ -f package-lock.json ]; then
+            npm ci --no-audit --no-fund
           else
-            ZIP=$(find . -maxdepth 1 -type f -iname '*.zip' | sort | head -n 1)
-            if [ -z "$ZIP" ]; then
-              echo "::error::Neither root package.json nor a fallback ZIP file was found."
-              exit 1
-            fi
-            rm -rf /tmp/unz /tmp/build && mkdir -p /tmp/unz /tmp/build
-            unzip -q "$ZIP" -d /tmp/unz
-            PKG=$(find /tmp/unz -name package.json -not -path '*/node_modules/*' -not -path '*/__MACOSX/*' | head -n 1)
-            cp -r "$(dirname "$PKG")"/. /tmp/build/
-            cd /tmp/build
-            if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
-            npm run build
-            OUT_DIR="/tmp/build/dist"
+            npm install --no-audit --no-fund
           fi
 
-          if [ ! -f "$OUT_DIR/index.html" ]; then
-            echo "::error::Build output $OUT_DIR/index.html was not generated."
-            exit 1
-          fi
+      - name: Build
+        run: npx vite build
 
-          echo "out_dir=$OUT_DIR" >> "$GITHUB_OUTPUT"
-          {
-            echo "### LUNAR Build Summary"
-            echo "- Output directory: \`$OUT_DIR\`"
-            ls -lh "$OUT_DIR"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Configure Pages
-        id: pages
+      - name: Setup Pages
         continue-on-error: true
         uses: actions/configure-pages@v5
         with:
           enablement: true
 
-      - name: Upload Pages artifact
+      - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ${{ steps.buildsrc.outputs.out_dir }}
-
-      - name: Report duration
-        if: always()
-        run: echo "Duration: $(( $(date +%s) - START_TS )) seconds"
+          path: ./dist
 
   deploy:
     needs: build
@@ -100,11 +58,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
-      - name: Summarize deployed URL
-        if: always()
-        run: |
-          {
-            echo "### LUNAR Deployed"
-            echo "URL: ${{ steps.deployment.outputs.page_url }}"
-          } >> "$GITHUB_STEP_SUMMARY"
