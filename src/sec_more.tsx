@@ -13,6 +13,7 @@ import { FinExtra } from './FinExtra'
 import { setNoise, noiseKind, setNoiseVol } from './noise'
 import { parseFin, parseAmount, CAT_LIST, parseAssistant } from './parse'
 import { extractShoppingFromMeals, smartFinanceInsights, smartLibraryInsights } from './smart'
+import { TRACKS, playSynth, playRadio, toggleMusic, pauseMusic, toggleMinMusic, closeMusic, setMusicVolume, setSleepTimer, useMusic, musicState } from './music'
 
 export function Library() {
   const [s, up] = useLunar()
@@ -204,6 +205,7 @@ export function Library() {
 export function Beauty() {
   const [s, up] = useLunar()
   const today = todayIso()
+  const [btab, setBtab] = useState<'skin' | 'hair' | 'shelf'>('skin')
   const [part, setPart] = useState('am')
   const [np, setNp] = useState({ name: '', exp: '' })
   const [ri, setRi] = useState('')
@@ -219,162 +221,231 @@ export function Beauty() {
 
   const water = s.water[today] || 0
   const sleep = s.health[today]?.sleep || 0
+  const ownedNames = (s.products || []).map((p: any) => p.name).join('، ')
+  const hair = s.roya.haircare
   const skinNote =
     s.skin[today] && (water < 4 || (sleep > 0 && sleep < 6))
-      ? 'امروز آب یا خوابت کمتر بوده؛ تمرکز روی آبرسانی ملایم می‌تواند کمک کند.'
+      ? 'امروز آب یا خوابت کمتر بوده؛ مرطوب‌کننده ترمیمی Medicube PDRN و هیالورونیک اسید اولویت دارند.'
       : s.skin[today]
-      ? 'روتین ساده و مداوم همیشه بهترین نتیجه را می‌دهد.'
+      ? 'پوست چرب و مستعد کومدون/PIH به تداوم ملایم و عدم تداخل اکتیوها نیاز دارد.'
       : ''
 
   return (
     <>
-      <Card title="آینهٔ هوشمند">
-        <div className="mirror">
-          <span className="candle">🕯️</span>
-          <span className="dust" />
-          <div style={{ fontSize: 48 }}>🪞</div>
-        </div>
-        <small style={{ display: 'block', marginTop: 6 }}>پوستت امروز؟</small>
-        <Chips opts={['صاف ✨', 'خشک', 'چرب', 'حساس', 'جوش']} val={s.skin[today]} on={v => up(d => { d.skin[today] = v })} />
-        {skinNote && <p className="tip">{skinNote}</p>}
-        <AiBtn
-          compact
-          label="پیشنهاد مراقبت امروز"
-          build={() => `وضعیت پوست امروز: ${s.skin[today] || 'ثبت نشده'}، آب امروز: ${water} لیوان، خواب: ${sleep || 'ثبت نشده'} ساعت. دو توصیهٔ ساده و عمومی روتین پوست بده (بدون تجویز دارو).`}
-        />
-      </Card>
-      <Card title="روتین روزانه">
-        <Chips opts={[['am', '☀️ صبح'], ['pm', '🌙 شب']]} val={part} on={setPart} />
-        {s.routine[part].map((r: string) => {
-          const k = today + part + r
-          const on = s.routineDone[k]
-          const kind = r.includes('قرص') ? 'pill' : r.includes('سرم') ? 'drop' : ''
-          return (
-            <div className={'item' + (on ? ' done' : '')} key={r}>
+      <Chips
+        opts={[
+          ['skin', '🪞 پوست رویا'],
+          ['hair', '💇‍♀️ مو و ترمیم'],
+          ['shelf', '🧴 کیف محصولات و ماسک'],
+        ]}
+        val={btab}
+        on={setBtab}
+      />
+      {btab === 'skin' && (
+        <>
+          <Card title="آینهٔ هوشمند پوست رویا">
+            <div className="mirror">
+              <span className="candle">🕯️</span>
+              <span className="dust" />
+              <div style={{ fontSize: 48 }}>🪞</div>
+            </div>
+            <small style={{ display: 'block', marginTop: 6 }}>
+              تمرکز فعلی: کنترل چربی و جوش فک/گونه + کاهش لک (PIH) با محصولات موجود و موجود در ایران.
+            </small>
+            <Chips opts={['متعادل ✨', 'چرب', 'کومدون/جوش فک', 'حساس/قرمز', 'لک و PIH']} val={s.skin[today]} on={v => up(d => { d.skin[today] = v })} />
+            {skinNote && <p className="tip">{skinNote}</p>}
+            <AiBtn
+              compact
+              label="پیشنهاد روتین امشب فقط با محصولات خودم"
+              title="روتین اختصاصی رویا"
+              build={() =>
+                `وضعیت پوست امروز رویا: ${s.skin[today] || 'پوست چرب مستعد جوش/کومدون فک و PIH'}، آب امروز: ${water} لیوان، خواب: ${sleep || 'ثبت نشده'} ساعت.
+محصولات موجود در کیف رویا: ${ownedNames}.
+قانون قطعی: فقط با همین محصولات موجود برنامه‌ریزی کن (بدون تداخل رتینول/آداپالن/گلایکولیک/اسپری سالیسیلیک در یک شب)، محصولات تکراری نگو و هرگز برند The Ordinary را پیشنهاد نده.`
+              }
+            />
+          </Card>
+          <Card title="روتین صبح و شب">
+            <Chips opts={[['am', '☀️ صبح'], ['pm', '🌙 شب']]} val={part} on={setPart} />
+            {s.routine[part].map((r: string) => {
+              const k = today + part + r
+              const on = s.routineDone[k]
+              const kind = r.includes('قرص') ? 'pill' : r.includes('سرم') || r.includes('💧') ? 'drop' : ''
+              return (
+                <div className={'item' + (on ? ' done' : '')} key={r}>
+                  <button
+                    className={'tick ' + kind + (anim === k ? ' pop' : '')}
+                    onClick={e => {
+                      up(d => {
+                        d.routineDone[k] = !d.routineDone[k]
+                      })
+                      if (!on) {
+                        setAnim(k)
+                        setTimeout(() => setAnim(''), 700)
+                        sfx.done()
+                        burst(e.clientX, e.clientY, '#ffd1f0')
+                        gain(4)
+                      }
+                    }}
+                  >
+                    {on ? (kind === 'pill' ? '◖◗' : kind === 'drop' ? '💧' : '✓') : ''}
+                  </button>
+                  <span className="grow">{r}</span>
+                  <button className="x" onClick={() => up(d => { d.routine[part] = d.routine[part].filter((q: string) => q !== r) })}>✕</button>
+                </div>
+              )
+            })}
+            <div className="row" style={{ marginTop: 6 }}>
+              <input className="inp" placeholder="مرحلهٔ تازه" value={ri} onChange={e => setRi(e.target.value)} />
               <button
-                className={'tick ' + kind + (anim === k ? ' pop' : '')}
-                onClick={e => {
+                className="btn sm"
+                onClick={() => {
+                  if (!ri.trim()) return
                   up(d => {
-                    d.routineDone[k] = !d.routineDone[k]
+                    d.routine[part].push(ri.trim())
                   })
-                  if (!on) {
-                    setAnim(k)
-                    setTimeout(() => setAnim(''), 700)
-                    sfx.done()
-                    burst(e.clientX, e.clientY, '#ffd1f0')
-                    gain(4)
-                  }
+                  setRi('')
                 }}
               >
-                {on ? (kind === 'pill' ? '◖◗' : kind === 'drop' ? '💧' : '✓') : ''}
+                +
               </button>
-              <span className="grow">{r}</span>
-              <button className="x" onClick={() => up(d => { d.routine[part] = d.routine[part].filter((q: string) => q !== r) })}>✕</button>
             </div>
-          )
-        })}
-        <div className="row" style={{ marginTop: 6 }}>
-          <input className="inp" placeholder="مرحلهٔ تازه" value={ri} onChange={e => setRi(e.target.value)} />
-          <button
-            className="btn sm"
-            onClick={() => {
-              if (!ri.trim()) return
-              up(d => {
-                d.routine[part].push(ri.trim())
-              })
-              setRi('')
-            }}
-          >
-            +
-          </button>
-        </div>
-      </Card>
-      <Card title="تایمر ماسک">
-        <div className="center">
-          <Ring v={mask ? mask / 600 : 0} size={110} color="#ff9ad5" label={`${fa(Math.floor(mask / 60))}:${fa(String(mask % 60).padStart(2, '0'))}`} />
-          <div className="row" style={{ justifyContent: 'center', marginTop: 8 }}>
-            <button className="btn sm" onClick={() => setMask(600)}>۱۰ دقیقه</button>
-            <button className="btn sm ghost" onClick={() => setMask(900)}>۱۵ دقیقه</button>
-            {mask > 0 && <button className="btn sm ghost" onClick={() => setMask(0)}>توقف</button>}
-          </div>
-        </div>
-      </Card>
-      <Card title="محصولات و انقضا">
-        <div className="row">
-          <input className="inp" placeholder="نام محصول" value={np.name} onChange={e => setNp({ ...np, name: e.target.value })} />
-          <input className="inp" type="date" value={np.exp} onChange={e => setNp({ ...np, exp: e.target.value })} />
-          <button
-            className="btn sm"
-            onClick={() => {
-              if (!np.name.trim()) return
-              up(d => {
-                d.products.push({ id: Date.now(), name: np.name.trim(), exp: np.exp })
-              })
-              setNp({ name: '', exp: '' })
-            }}
-          >
-            +
-          </button>
-        </div>
-        {s.products.map((p: any) => {
-          const days = p.exp ? Math.ceil((parseIso(p.exp).getTime() - Date.now()) / 864e5) : null
-          return (
-            <div className="item" key={p.id}>
-              <div className="grow">
-                <b>{p.name}</b>
-                <small className={days !== null && days < 30 ? 'warn' : ''}>
-                  {days === null ? 'بدون تاریخ انقضا' : days < 0 ? 'منقضی شده' : fa(days) + ' روز تا انقضا'}
-                </small>
-                {editId === p.id && (
-                  <input
-                    className="inp sm"
-                    type="date"
-                    value={p.exp || ''}
-                    onChange={e => {
-                      up(d => {
-                        d.products.find((k: any) => k.id === p.id).exp = e.target.value
-                      })
-                      setEditId(null)
-                    }}
-                  />
-                )}
+          </Card>
+        </>
+      )}
+
+      {btab === 'hair' && (
+        <Card title="مراقبت و ترمیم موی بلند دکلره‌شده">
+          <p className="tip">{hair.profileNote}</p>
+          {hair.steps.map((st: string) => {
+            const k = today + ':' + st
+            const on = !!hair.doneToday?.[k]
+            return (
+              <div className={'item' + (on ? ' done' : '')} key={st}>
+                <button
+                  type="button"
+                  className="tick"
+                  onClick={e => {
+                    up(d => {
+                      d.roya.haircare.doneToday = d.roya.haircare.doneToday || {}
+                      d.roya.haircare.doneToday[k] = !d.roya.haircare.doneToday[k]
+                    })
+                    if (!on) {
+                      sfx.done()
+                      burst(e.clientX, e.clientY, '#ff9ad5')
+                      gain(4)
+                    }
+                  }}
+                >
+                  {on ? '✓' : ''}
+                </button>
+                <span className="grow">{st}</span>
               </div>
-              <button className="btn sm ghost" onClick={() => up(d => { d.shop.push({ id: Date.now(), t: p.name, done: false }) })} title="افزودن به خرید">🛒</button>
-              <button className="btn sm ghost" onClick={() => setEditId(editId === p.id ? null : p.id)}>تمدید</button>
-              <button className="x" onClick={() => up(d => { d.products = d.products.filter((k: any) => k.id !== p.id) })}>✕</button>
-            </div>
-          )
-        })}
-      </Card>
-      <Card title="گالری الهام" right={<button className="btn sm" onClick={() => gal.current?.click()}>+ عکس</button>}>
-        <input
-          ref={gal}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={async e => {
-            const f = e.target.files?.[0]
-            if (f) {
-              try {
-                const u = await shrink(f, 360)
-                up(d => {
-                  d.gallery.push({ id: Date.now(), u })
-                })
-              } catch {}
+            )
+          })}
+          <AiBtn
+            compact
+            label="راهنمای ملایم حفظ ساقه موی دکلره + اسکالپ چرب"
+            title="نکات مراقبت مو"
+            build={() =>
+              `برای موی بلند دکلره‌شده با کف سر چرب و ساقه شکننده/آسیب‌دیده، ۳ نکته ساده شست‌وشو و ترمیم بدون آسیب مکانیکی بنویس (با توجه به دسترسی محصولات در ایران و بدون برند The Ordinary).`
             }
-            e.target.value = ''
-          }}
-        />
-        <div className="gal">
-          {s.gallery.map((g: any) => (
-            <div key={g.id}>
-              <img src={g.u} alt="تصویر الهام" />
-              <button className="x" onClick={() => up(d => { d.gallery = d.gallery.filter((k: any) => k.id !== g.id) })}>✕</button>
+          />
+        </Card>
+      )}
+
+      {btab === 'shelf' && (
+        <>
+          <Card title="تایمر ماسک و ریکاوری">
+            <div className="center">
+              <Ring v={mask ? mask / 600 : 0} size={110} color="#ff9ad5" label={`${fa(Math.floor(mask / 60))}:${fa(String(mask % 60).padStart(2, '0'))}`} />
+              <div className="row" style={{ justifyContent: 'center', marginTop: 8 }}>
+                <button className="btn sm" onClick={() => setMask(600)}>۱۰ دقیقه</button>
+                <button className="btn sm ghost" onClick={() => setMask(900)}>۱۵ دقیقه</button>
+                {mask > 0 && <button className="btn sm ghost" onClick={() => setMask(0)}>توقف</button>}
+              </div>
             </div>
-          ))}
-        </div>
-        {s.gallery.length === 0 && <Empty t="چند تصویر الهام‌بخش اضافه کن." />}
-      </Card>
+          </Card>
+          <Card title="محصولات فعلی رویا و تاریخ انقضا">
+            <small style={{ display: 'block', marginBottom: 6 }}>لیست محصولات موجود در خانه تا پیشنهاد تکراری نگیری.</small>
+            <div className="row">
+              <input className="inp" placeholder="نام محصول" value={np.name} onChange={e => setNp({ ...np, name: e.target.value })} />
+              <input className="inp" type="date" value={np.exp} onChange={e => setNp({ ...np, exp: e.target.value })} />
+              <button
+                className="btn sm"
+                onClick={() => {
+                  if (!np.name.trim()) return
+                  up(d => {
+                    d.products.push({ id: Date.now(), name: np.name.trim(), exp: np.exp })
+                  })
+                  setNp({ name: '', exp: '' })
+                }}
+              >
+                +
+              </button>
+            </div>
+            {s.products.map((p: any) => {
+              const days = p.exp ? Math.ceil((parseIso(p.exp).getTime() - Date.now()) / 864e5) : null
+              return (
+                <div className="item" key={p.id}>
+                  <div className="grow">
+                    <b>{p.name}</b>
+                    {p.note && <small>{p.note}</small>}
+                    <small className={days !== null && days < 30 ? 'warn' : ''}>
+                      {days === null ? 'بدون تاریخ انقضا' : days < 0 ? 'منقضی شده' : fa(days) + ' روز تا انقضا'}
+                    </small>
+                    {editId === p.id && (
+                      <input
+                        className="inp sm"
+                        type="date"
+                        value={p.exp || ''}
+                        onChange={e => {
+                          up(d => {
+                            d.products.find((k: any) => k.id === p.id).exp = e.target.value
+                          })
+                          setEditId(null)
+                        }}
+                      />
+                    )}
+                  </div>
+                  <button className="btn sm ghost" onClick={() => up(d => { d.shop.push({ id: Date.now(), t: p.name, done: false }) })} title="افزودن به خرید">🛒</button>
+                  <button className="btn sm ghost" onClick={() => setEditId(editId === p.id ? null : p.id)}>تمدید</button>
+                  <button className="x" onClick={() => up(d => { d.products = d.products.filter((k: any) => k.id !== p.id) })}>✕</button>
+                </div>
+              )
+            })}
+          </Card>
+          <Card title="گالری الهام" right={<button className="btn sm" onClick={() => gal.current?.click()}>+ عکس</button>}>
+            <input
+              ref={gal}
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={async e => {
+                const f = e.target.files?.[0]
+                if (f) {
+                  try {
+                    const u = await shrink(f, 360)
+                    up(d => {
+                      d.gallery.push({ id: Date.now(), u })
+                    })
+                  } catch {}
+                }
+                e.target.value = ''
+              }}
+            />
+            <div className="gal">
+              {s.gallery.map((g: any) => (
+                <div key={g.id}>
+                  <img src={g.u} alt="تصویر الهام" />
+                  <button className="x" onClick={() => up(d => { d.gallery = d.gallery.filter((k: any) => k.id !== g.id) })}>✕</button>
+                </div>
+              ))}
+            </div>
+            {s.gallery.length === 0 && <Empty t="چند تصویر الهام‌بخش اضافه کن." />}
+          </Card>
+        </>
+      )}
     </>
   )
 }
@@ -567,7 +638,7 @@ export function Lists() {
     setMsg('')
     try {
       const j = await askJson<{ plan?: Record<string, string> }>(
-        `یک برنامهٔ غذایی ایرانی ساده، متنوع و سالم برای ۳ روز اول هفته (شنبه، یکشنبه، دوشنبه) پیشنهاد بده. قالب JSON: {"plan":{"شنبهصبحانه":"","شنبهناهار":"","شنبهشام":"","یکشنبهصبحانه":"","یکشنبهناهار":"","یکشنبهشام":"","دوشنبهصبحانه":"","دوشنبهناهار":"","دوشنبهشام":""}}`
+        `یک برنامهٔ غذایی ایرانی واقعی، سالم و متعادل (با تمرکز بر تناسب اندام، مناسب برای پخت ناهار دو نفره حدود ۹ صبح، با مصرف کمتر ماهی و تن) برای ۳ روز اول هفته (شنبه، یکشنبه، دوشنبه) پیشنهاد بده. قالب JSON: {"plan":{"شنبهصبحانه":"","شنبهناهار":"","شنبهشام":"","یکشنبهصبحانه":"","یکشنبهناهار":"","یکشنبهشام":"","دوشنبهصبحانه":"","دوشنبهناهار":"","دوشنبهشام":""}}`
       )
       if (j?.plan) {
         up(d => {
@@ -678,10 +749,10 @@ export function Lists() {
 }
 
 const QUICK_PROMPTS = [
-  'برنامهٔ امروز من چیه؟',
-  'گزارش هفته‌ام رو بگو',
-  'فردا ساعت ۱۰ مطالعه ۱ ساعت مهم',
-  'یک برنامهٔ آرام برای امروز بچین',
+  'برنامهٔ متعادل امروز رو بچین',
+  'یک کیس بالینی اورژانس و MCQ بده',
+  'پیشنهاد ناهار ۹ صبح ایرانی دو نفره',
+  'وضعیت هدف PhD 2028 و پروژه ۱۸۰ من چیه؟',
 ]
 
 export function Assistant() {
@@ -689,7 +760,7 @@ export function Assistant() {
   const [t, setT] = useState('')
   const [voiceMsg, setVoiceMsg] = useState('')
   const [msgs, setMsgs] = useState<any[]>([
-    { me: false, text: 'سلام، من ماهم. می‌توانی کار، هزینه، خرید، عادت، هدف و حالت را با زبان طبیعی بگویی یا از من برنامه و تحلیل بخواهی.' },
+    { me: false, text: 'سلام رویا جان 🌙 من ماه هستم؛ با پروفایل کامل پزشکی، پژوهش، مهاجرت ۲۰۲۸، زیبایی، زبان، سلامت و پروژهٔ ۱۸۰ همراهتم. چه کمکی ازم برمیاد؟' },
   ])
   const [listen, setListen] = useState(false)
   const end = useRef<HTMLDivElement>(null)
@@ -809,33 +880,7 @@ const STATIONS = [
   ['SomaFM Space Station', 'https://ice1.somafm.com/spacestation-128-mp3'],
   ['SomaFM Groove Salad', 'https://ice1.somafm.com/groovesalad-128-mp3'],
 ]
-export const audio = typeof Audio !== 'undefined' ? new Audio() : (null as any)
-export const pl = { name: '', open: false, min: false, sleepAt: 0 }
-const psubs = new Set<() => void>()
-export const pnotify = () => psubs.forEach(f => f())
-export function usePlayer() {
-  const [, x] = useState(0)
-  useEffect(() => {
-    const f = () => x(n => n + 1)
-    psubs.add(f)
-    audio?.addEventListener('play', f)
-    audio?.addEventListener('pause', f)
-    return () => {
-      psubs.delete(f)
-      audio?.removeEventListener('play', f)
-      audio?.removeEventListener('pause', f)
-    }
-  }, [])
-  return audio
-}
-export function playUrl(name: string, url: string) {
-  pl.name = name
-  pl.open = true
-  pl.min = false
-  audio.src = url
-  audio.play().catch(() => {})
-  pnotify()
-}
+
 export function Viz({ on }: { on: boolean }) {
   return (
     <div className={'viz' + (on ? ' on' : '')}>
@@ -847,7 +892,7 @@ export function Viz({ on }: { on: boolean }) {
 }
 
 export function Player() {
-  const a = usePlayer()
+  const music = useMusic()
   const [s, up] = useLunar()
   const [nv, setNv] = useState(0.25)
   const [, bump] = useState(0)
@@ -866,52 +911,81 @@ export function Player() {
       setBusy('اتصال برقرار نشد (این بخش اینترنت می‌خواهد).')
     }
   }
-  const sleep = (m: number) => {
-    pl.sleepAt = m ? Date.now() + m * 60000 : 0
-    pnotify()
-    if (m)
-      setTimeout(() => {
-        if (pl.sleepAt && Date.now() >= pl.sleepAt - 500) {
-          audio.pause()
-          pl.sleepAt = 0
-          pnotify()
-        }
-      }, m * 60000 + 300)
-  }
+
   return (
     <>
-      <Card title="رادیوی آرام">
-        <Viz on={!!a && !a.paused} />
-        {STATIONS.map(([n, u]) => (
-          <div className="item" key={u}>
-            <span className="grow">{n}</span>
-            <button className="btn sm" onClick={() => playUrl(n, u)}>▶</button>
-          </div>
-        ))}
-        <div className="row" style={{ marginTop: 8 }}>
-          <button className="btn ghost" onClick={() => (a.paused ? a.play() : a.pause())}>{a && !a.paused ? 'مکث' : 'پخش'}</button>
-          <label className="grow">
-            سرعت
-            <select className="inp" onChange={e => { a.playbackRate = +e.target.value }}>
-              <option>1</option>
-              <option>0.75</option>
-              <option>1.25</option>
-              <option>1.5</option>
-            </select>
-          </label>
+      <Card title="موسیقی کیهانی داخلی (آفلاین و تضمینی)">
+        <div className="row between" style={{ marginBottom: 6 }}>
+          <Viz on={music.playing} />
+          <button
+            type="button"
+            className="btn sm"
+            onClick={() => {
+              toggleMusic()
+              sfx.tap()
+            }}
+          >
+            {music.playing ? '⏸ مکث' : '▶ پخش'}
+          </button>
         </div>
+        {TRACKS.map(tr => {
+          const active = music.playing && music.mode === 'synth' && music.trackId === tr.id
+          return (
+            <div className="item" key={tr.id}>
+              <span style={{ fontSize: 22 }}>{tr.icon}</span>
+              <div className="grow">
+                <b>{tr.title}</b>
+                <small>{tr.sub}</small>
+              </div>
+              <button
+                type="button"
+                className={'btn sm ' + (active ? '' : 'ghost')}
+                onClick={() => {
+                  if (active) pauseMusic()
+                  else playSynth(tr.id)
+                  sfx.tap()
+                }}
+              >
+                {active ? '⏸' : '▶'}
+              </button>
+            </div>
+          )
+        })}
+        <label style={{ display: 'block', marginTop: 8 }}>
+          بلندی موسیقی: {fa(Math.round(music.vol * 100))}٪
+          <input
+            type="range"
+            min="0.05"
+            max="0.9"
+            step="0.03"
+            value={music.vol}
+            style={{ width: '100%' }}
+            onChange={e => setMusicVolume(+e.target.value)}
+          />
+        </label>
         <div className="row" style={{ marginTop: 6 }}>
           <small>تایمر خواب:</small>
           {[0, 15, 30, 60].map(m => (
-            <button key={m} className="chip" onClick={() => sleep(m)}>
+            <button key={m} type="button" className="chip" onClick={() => setSleepTimer(m)}>
               {m ? fa(m) + ' دقیقه' : 'خاموش'}
             </button>
           ))}
         </div>
-        {pl.sleepAt > 0 && (
-          <small className="num">پایان پخش: {fa(new Date(pl.sleepAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))}</small>
+        {music.sleepAt > 0 && (
+          <small className="num">پایان پخش: {fa(new Date(music.sleepAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }))}</small>
         )}
+        {music.error && <small className="tip" style={{ display: 'block', marginTop: 6 }}>{music.error}</small>}
       </Card>
+
+      <Card title="رادیوی آرام آنلاین (با جایگزین خودکار)">
+        {STATIONS.map(([n, u]) => (
+          <div className="item" key={u}>
+            <span className="grow">{n}</span>
+            <button type="button" className="btn sm ghost" onClick={() => playRadio(n, u)}>▶</button>
+          </div>
+        ))}
+      </Card>
+
       <Card title="صدای محیط (آفلاین)">
         <Chips
           opts={[['', 'خاموش'], ['white', 'سفید'], ['pink', 'صورتی'], ['brown', 'قهوه‌ای'], ['rain', 'باران'], ['ocean', 'اقیانوس']]}
@@ -971,17 +1045,24 @@ export function Player() {
 }
 
 export function MiniPlayer() {
-  const a = usePlayer()
-  if (!pl.open || !a) return null
+  const music = useMusic()
+  if (!music.open) return null
   return (
-    <div className={'mini' + (pl.min ? ' min' : '')}>
-      <button className="x" onClick={() => { pl.min = !pl.min; pnotify() }}>{pl.min ? '🎵' : '—'}</button>
-      {!pl.min && (
+    <div className={'mini' + (music.min ? ' min' : '')}>
+      <button
+        type="button"
+        className="x"
+        aria-label="تغییر اندازه پخش‌کننده"
+        onClick={() => toggleMinMusic()}
+      >
+        {music.min ? '🎵' : '—'}
+      </button>
+      {!music.min && (
         <>
-          <span className="grow ell">{pl.name}</span>
-          <Viz on={!a.paused} />
-          <button className="btn sm" onClick={() => (a.paused ? a.play() : a.pause())}>{a.paused ? '▶' : '⏸'}</button>
-          <button className="x" onClick={() => { a.pause(); pl.open = false; pnotify() }}>✕</button>
+          <span className="grow ell">{music.name}</span>
+          <Viz on={music.playing} />
+          <button type="button" className="btn sm" onClick={() => toggleMusic()}>{music.playing ? '⏸' : '▶'}</button>
+          <button type="button" className="x" aria-label="بستن پخش‌کننده" onClick={() => closeMusic()}>✕</button>
         </>
       )}
     </div>
@@ -1125,7 +1206,14 @@ export function Settings() {
     })
   const ALL = [
     ['tasks', 'کارها'],
-    ['journal', 'ژورنال'],
+    ['journal', 'ژورنال ۱۸۰'],
+    ['medical', 'پزشکی'],
+    ['research', 'پژوهش'],
+    ['migration', 'مهاجرت ۲۰۲۸'],
+    ['languages', 'زبان‌ها'],
+    ['tech', 'هوش مصنوعی'],
+    ['aesthetic', 'تزریق زیبایی'],
+    ['profile', 'پروفایل رویا'],
     ['health', 'سلامت'],
     ['moon', 'دستیار'],
     ['focus', 'تمرکز'],

@@ -19,13 +19,16 @@ import { ZONE_ART } from './assets/art'
 import { Tasks, Calendar, Focus, Report } from './sec_plan'
 import { Journal, Notes, Habits, Goals, Health, Meds, Cycle } from './sec_life'
 import { Library, Beauty, Finance, Lists, Assistant, Player, Game, Settings, MiniPlayer } from './sec_more'
+import { MedicalCareer, MigrationPhD, ResearchLab } from './sec_career'
+import { AestheticAcademy, TechAI, LanguageStudio, RoyaProfileHub } from './sec_academy'
+import { LIFE_AREAS } from './profile'
 
 const SECTIONS: Record<string, { fa: string; en: string; ic: string; c: any }> = {
   tasks: { fa: 'کارها', en: 'Tasks', ic: '✅', c: Tasks },
   calendar: { fa: 'تقویم', en: 'Calendar', ic: '🗓️', c: Calendar },
   focus: { fa: 'تمرکز', en: 'Focus', ic: '⏳', c: Focus },
   report: { fa: 'گزارش', en: 'Report', ic: '📊', c: Report },
-  journal: { fa: 'ژورنال', en: 'Journal', ic: '📓', c: Journal },
+  journal: { fa: 'ژورنال ۱۸۰', en: 'Journal 180', ic: '📓', c: Journal },
   notes: { fa: 'یادداشت و استیکر', en: 'Notes', ic: '📝', c: Notes },
   habits: { fa: 'عادت‌ها', en: 'Habits', ic: '🌱', c: Habits },
   goals: { fa: 'اهداف', en: 'Goals', ic: '🧭', c: Goals },
@@ -40,13 +43,20 @@ const SECTIONS: Record<string, { fa: string; en: string; ic: string; c: any }> =
   beauty: { fa: 'زیبایی', en: 'Beauty', ic: '🪞', c: Beauty },
   finance: { fa: 'مالی', en: 'Finance', ic: '💰', c: Finance },
   lists: { fa: 'لیست‌ها', en: 'Lists', ic: '🛒', c: Lists },
+  medical: { fa: 'پزشکی', en: 'Medical', ic: '🩺', c: MedicalCareer },
+  research: { fa: 'پژوهش', en: 'Research', ic: '🔬', c: ResearchLab },
+  migration: { fa: 'مهاجرت ۲۰۲۸', en: 'PhD 2028', ic: '✈️', c: MigrationPhD },
+  languages: { fa: 'زبان‌ها', en: 'Languages', ic: '🗣️', c: LanguageStudio },
+  tech: { fa: 'هوش مصنوعی', en: 'Tech & AI', ic: '💻', c: TechAI },
+  aesthetic: { fa: 'تزریق زیبایی', en: 'Aesthetics', ic: '💉', c: AestheticAcademy },
+  profile: { fa: 'پروفایل رویا', en: 'Roya OS', ic: '👑', c: RoyaProfileHub },
   moon: { fa: 'دستیار ماه', en: 'Moon', ic: '🌙', c: Assistant },
   player: { fa: 'پخش‌کننده', en: 'Player', ic: '🎧', c: Player },
   game: { fa: 'بازی و دستاورد', en: 'Game', ic: '🏆', c: Game },
   settings: { fa: 'تنظیمات', en: 'Settings', ic: '⚙️', c: Settings },
 }
 
-const GROUP_OF = (id: string) => ZONES.find(z => z.tabs.includes(id))
+const GROUP_OF = (id: string) => ZONES.find(z => z.tabs.includes(id)) || ZONES[0]
 type Portal = { zone: any; tab: string; x: number; y: number; phase: 'in' | 'out' }
 
 export default function App() {
@@ -212,8 +222,8 @@ export default function App() {
         <div className={'avatar sm fr-' + frameFor(lv)}>🧙‍♀️</div>
         <div className="grow">
           <div className="row between" style={{ gap: 6, flexWrap: 'nowrap' }}>
-            <b className="ell">{lang === 'en' ? 'LUNAR' : 'LUNAR'} · سطح {fa(lv)}</b>
-            <span className="num" style={{ fontSize: 13, whiteSpace: 'nowrap' }}>{titleOf(lv)} · {fa(s.streak)} روز</span>
+            <b style={{ whiteSpace: 'nowrap' }}>{lang === 'en' ? 'LUNAR · Roya' : 'LUNAR رویا'} · {fa(lv)}</b>
+            <span className="num ell" style={{ fontSize: 12.5 }}>{titleOf(lv)} · {fa(s.streak)} روز</span>
           </div>
           <div className="meter thin">
             <i style={{ width: Math.max(3, prog * 100) + '%' }} />
@@ -395,14 +405,14 @@ export default function App() {
       {!s.seen && (
         <div className="sheet center-sheet">
           <div className="glass onb">
-            <div style={{ fontSize: 60, marginBottom: 8 }}>{['🌙', '✦', '⚡', '🔒'][step]}</div>
-            <h3>{['به LUNAR خوش آمدی', 'هوشمند در همه بخش‌ها', 'افزودن سریع با یک جمله', 'داده‌هایت فقط مال توست'][step]}</h3>
+            <div style={{ fontSize: 60, marginBottom: 8 }}>{['🌙', '🩺', '⚡', '🔒'][step]}</div>
+            <h3>{['سلام رویا جان — به LUNAR خوش آمدی', 'سیستم زندگی شخصی و آکادمیک تو', 'افزودن سریع با یک جمله', 'داده‌هایت فقط مال توست'][step]}</h3>
             <p>
               {[
-                'پلنری آرام، فارسی و جلالی که با گرافیک زنده و حس خوب کنارت است.',
-                'خلاصهٔ هوشمند روز، چیدمان خودکار کارها، تحلیل هزینه، عادت، ژورنال و دستیار ماه همه یک‌جا هستند.',
-                'دکمهٔ ＋ یا میان‌بر Ctrl+K کار، آب، خرید، خرج و یادداشت را فوری پیدا و ثبت می‌کند.',
-                'اطلاعات شخصی‌ات روی همین دستگاه ذخیره می‌شود و هر زمان می‌توانی پشتیبان بگیری.',
+                'پلنر اختصاصی رویا با تقویم جلالی، اتاق جادویی زنده، موسیقی آرامش‌بخش داخلی و طراحی الهام‌گرفته از شب پرستاره.',
+                'مسیر بالینی، پایان‌نامه سرطان پوست، PhD 2028، کتابخانه تزریق زیبایی، هوش مصنوعی و پروژهٔ ۱۸۰ همه در کنار هم بدون شلوغی.',
+                'دکمهٔ ＋ یا میان‌بر Ctrl+K کار، نکتهٔ پزشکی، آب، خرید و یادداشت را فوری پیدا و ثبت می‌کند.',
+                'اطلاعات شخصی‌ات روی همین دستگاه ذخیره می‌شود و هر زمان می‌توانی از بخش تنظیمات پشتیبان بگیری.',
               ][step]}
             </p>
             <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
@@ -475,6 +485,10 @@ export default function App() {
                     .slice(0, 4)
                     .map(([d, e]: any) => ['📓', d + ' — ' + (e.text || e.mem || e.grat).slice(0, 40), 'ژورنال', 'journal']),
                   ...s.fin.filter((x: any) => hit(x.note)).slice(0, 4).map((x: any) => ['💰', x.note, 'مالی', 'finance']),
+                  ...(s.roya?.medical?.errors || []).filter((x: any) => hit(x.topic) || hit(x.mistake) || hit(x.takeaway)).slice(0, 4).map((x: any) => ['🩺', x.topic + ' — ' + x.takeaway, 'دفترچه خطاها', 'medical']),
+                  ...(s.roya?.research?.papers || []).filter((x: any) => hit(x.title) || hit(x.topic)).slice(0, 4).map((x: any) => ['🔬', x.title, 'پژوهش', 'research']),
+                  ...(s.roya?.migration?.applications || []).filter((x: any) => hit(x.university) || hit(x.country) || hit(x.supervisor)).slice(0, 4).map((x: any) => ['✈️', x.university + ' (' + x.country + ')', 'مهاجرت ۲۰۲۸', 'migration']),
+                  ...LIFE_AREAS.filter(a => hit(a.title) || hit(a.focus)).slice(0, 4).map(a => [a.icon, a.title + ' — ' + a.focus, '۱۲ حوزه زندگی', 'profile']),
                 ]
                 return (
                   R.length > 0 && (

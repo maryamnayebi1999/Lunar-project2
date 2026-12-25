@@ -1,4 +1,6 @@
 import { todayIso, fmtJ } from './jalali'
+import { get } from './store'
+import { buildProfilePromptSummary, ROYA_TASK_CATS } from './profile'
 
 let _ready: boolean | null = null
 let _checking: Promise<boolean> | null = null
@@ -46,6 +48,7 @@ export async function askText(
       jalaliDate: fmtJ(todayIso(), true),
       history: opts?.history,
       thinking: opts?.thinking || 'low',
+      profileContext: buildProfilePromptSummary(get()),
     }),
   })
   const j = await r.json().catch(() => ({}))
@@ -64,6 +67,7 @@ export async function askJson<T = any>(prompt: string, schema?: Record<string, a
       schema,
       todayIso: todayIso(),
       jalaliDate: fmtJ(todayIso(), true),
+      profileContext: buildProfilePromptSummary(get()),
     }),
   })
   const j = await r.json().catch(() => ({}))
@@ -166,7 +170,7 @@ export async function aiAssistant(raw: string, s: any, history: { role: string; 
 پیام کاربر: «${raw}»
 اگر کاربر می‌خواهد چیزی ثبت/ایجاد شود، آرایه actions را پر کن و در reply خلاصه را بنویس؛ وگرنه فقط reply بده و actions را خالی بگذار.
 انواع action مجاز:
-- {"type":"task","title":"","date":"YYYY-MM-DD","time":"HH:MM یا خالی","dur":30,"pri":2,"cat":"عمومی|کار|درس|خانه|سلامت|شخصی"}
+- {"type":"task","title":"","date":"YYYY-MM-DD","time":"HH:MM یا خالی","dur":30,"pri":2,"cat":"${ROYA_TASK_CATS.join('|')}"}
 - {"type":"note","text":""}
 - {"type":"water","n":1}
 - {"type":"weight","v":0}
@@ -176,7 +180,7 @@ export async function aiAssistant(raw: string, s: any, history: { role: string; 
 - {"type":"med","name":"","time":"HH:MM"}
 - {"type":"shop","text":""}
 - {"type":"habit","title":"","emoji":"🌿"}
-- {"type":"goal","title":"","cat":"شخصی|دانشگاه|پژوهش|مهاجرت|مهلت‌ها","date":""}
+- {"type":"goal","title":"","cat":"${ROYA_TASK_CATS.join('|')}","date":""}
 - {"type":"event","title":"","kind":"birthday|anniv|occasion|other","jm":1,"jd":1,"jy":0}
 مبالغ به تومان، تاریخ‌ها میلادی ISO و jm/jd ماه و روز جلالی‌اند.`
   const j = await askJson<{ reply?: string; actions?: any[] }>(prompt)

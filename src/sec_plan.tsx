@@ -10,8 +10,9 @@ import { AiBtn } from './AiText'
 import { eventsOn, EventList } from './Events'
 import { detectTaskCat } from './parse'
 import { learnPeakHour, localSubtasks, smartFocusAdvice, smartSchedule } from './smart'
+import { ROYA_TASK_CATS } from './profile'
 
-const CATS = ['عمومی', 'کار', 'درس', 'خانه', 'سلامت', 'شخصی']
+const CATS = ROYA_TASK_CATS
 const toMin = (t: string) => {
   const [h, m] = t.split(':').map(Number)
   return h * 60 + m
@@ -256,7 +257,7 @@ export function Tasks() {
         }
       >
         {holidayOf(day) && <p className="gold">{holidayOf(day)}</p>}
-        <Chips opts={['همه', ...CATS]} val={catFlt} on={setCatFlt} />
+        <Chips opts={['همه', ...new Set([...CATS, ...s.tasks.filter((t: any) => t.date === day).map((t: any) => t.cat).filter(Boolean)])]} val={catFlt} on={setCatFlt} />
         <EventList date={day} />
         <TaskList date={day} catFilter={catFlt} />
       </Card>

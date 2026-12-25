@@ -4,7 +4,7 @@ import { fa, todayIso, addDays, fmtJ, moonPhase, moonEmoji, WSHORT, wdIndex, par
 import { Bars, Ring } from './art'
 import { timeOfDay } from './Room'
 import { upcoming, evLabel } from './Events'
-import { audio, usePlayer, playUrl } from './sec_more'
+import { useMusic, toggleMusic, TRACKS } from './music'
 const CITIES:any={tehran:['تهران',35.69,51.39],isfahan:['اصفهان',32.65,51.67],shiraz:['شیراز',29.59,52.58],mashhad:['مشهد',36.3,59.6],tabriz:['تبریز',38.08,46.29],rasht:['رشت',37.28,49.58],ahvaz:['اهواز',31.32,48.67],yazd:['یزد',31.89,54.37]}
 const QUOTES=['امروز به خودت مهربان باش.','قدم‌های کوچک هم قدم‌اند.','استراحت هم بخشی از کار است.','نیازی نیست همه‌چیز امروز تمام شود.','تو از چیزی که فکر می‌کنی جلوتری.','نفس عمیق؛ آرام؛ ادامه.','ماه هم هر شب کامل نیست و همچنان زیباست.']
 const wDesc=(c:number)=>c===0?'صاف ☀️':c<4?'نیمه‌ابری ⛅':c<50?'مه‌آلود 🌫️':c<70?'بارانی 🌧️':c<80?'برفی ❄️':'بارانی 🌦️'
@@ -16,7 +16,7 @@ function Weather(){
     {w==='err'?<small>آفلاین</small>:w?<><h3>{fa(Math.round(w.temperature_2m))}°</h3><small>{wDesc(w.weather_code)}</small><small>{wTip(w.temperature_2m,w.weather_code)}</small>{w.sr&&<small>🌅 {fa(w.sr)} · 🌇 {fa(w.ss)}{w.rain!=null?' · ☔ '+fa(w.rain)+'٪':''}</small>}</>:<small>…</small>}</>
 }
 export function Widget({id}:{id:string}){
-  const [s,up]=useLunar();const t=todayIso();usePlayer()
+  const [s,up]=useLunar();const t=todayIso();const music=useMusic()
   const [now,setNow]=useState(new Date());useEffect(()=>{const i=setInterval(()=>setNow(new Date()),30000);return()=>clearInterval(i)},[])
   const todayT=s.tasks.filter((x:any)=>x.date===t),doneT=todayT.filter((x:any)=>x.done).length
   const days=Array.from({length:7},(_,i)=>addDays(t,i-6))
@@ -42,7 +42,7 @@ export function Widget({id}:{id:string}){
     case 'quick':return <><small>یادداشت سریع</small><textarea className="inp" rows={2} value={s.quick} onChange={e=>up(d=>{d.quick=e.target.value})}/></>
     case 'events':{const u=upcoming(s,3,45);return <><small>مناسبت‌های نزدیک</small>{u.length?u.map((x:any)=><div key={x.e.id} className="row between"><span>{evLabel(x)}</span><small>{x.days===0?'امروز 🎉':fa(x.days)+' روز'}</small></div>):<small>چیزی در ۴۵ روز آینده نیست</small>}</>}
     case 'quote':return <p className="quote">✨ {QUOTES[Math.floor(Date.now()/864e5)%QUOTES.length]}</p>
-    case 'player':return <><small>پخش</small><b className="ell">{audio&&!audio.paused?'در حال پخش':'ساکت'}</b><button className="btn sm" onClick={()=>audio.src?(audio.paused?audio.play():audio.pause()):playUrl('SomaFM Drone Zone','https://ice1.somafm.com/dronezone-128-mp3')}>{audio&&!audio.paused?'⏸':'▶'}</button></>
+    case 'player':{const cur=TRACKS.find(tr=>tr.id===music.trackId)||TRACKS[0];return <><small>موسیقی</small><b className="ell">{music.playing?`${cur.icon} ${music.name}`:'آمادهٔ پخش'}</b><button className="btn sm" onClick={()=>toggleMusic()}>{music.playing?'⏸':'▶'}</button></>}
   }
   return null
 }

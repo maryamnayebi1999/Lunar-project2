@@ -13,6 +13,8 @@ import {
   smartHealthInsights,
   smartJournalPrompt,
 } from './smart'
+import { GOAL_STATUS_LABELS, GoalStatus, ROYA_TASK_CATS } from './profile'
+import { StatusTag } from './sec_career'
 
 const MOODS = ['😞', '😕', '😐', '🙂', '🤩']
 const ENERGY = ['🪫', '😴', '🔋', '⚡', '🚀']
@@ -21,7 +23,7 @@ export function Journal() {
   const [s, up] = useLunar()
   const [day, setDay] = useState(todayIso())
   const [flip, setFlip] = useState(0)
-  const e = s.journal[day] || { mood: 0, energy: 0, grat: '', ach: ['', '', ''], hard: '', mem: '', text: '' }
+  const e = s.journal[day] || { mood: 0, energy: 0, grat: '', ach: ['', '', ''], hard: '', tomorrow: '', mem: '', text: '' }
   const set = (p: any) =>
     up(d => {
       d.journal[day] = { ...e, ...p }
@@ -30,9 +32,16 @@ export function Journal() {
     setFlip(f => f + 1)
     setDay(addDays(day, n))
   }
-  const wrote = !!(e.grat || e.text || e.mem)
+  const wrote = !!(e.grat || e.text || e.mem || e.tomorrow)
   const prompt = smartJournalPrompt(e.mood, e.energy)
   const analysis = analyzeJournalSentiment([e.grat, e.hard, e.mem, e.text].join(' '))
+
+  // Project 180 day counter & daily habit adherence %
+  const pStart = s.roya?.project180?.startDate || day
+  const pDay = Math.max(1, Math.min(180, Math.floor((parseIso(day).getTime() - parseIso(pStart).getTime()) / 864e5) + 1))
+  const totalHab = (s.habits || []).length
+  const doneHab = (s.habits || []).filter((h: any) => h.log?.[day]).length
+  const habitPct = totalHab ? Math.round((doneHab / totalHab) * 100) : 0
 
   return (
     <>
@@ -42,22 +51,26 @@ export function Journal() {
         <button className="btn sm ghost" onClick={() => go(1)}>‹</button>
       </div>
       <div className="tip" style={{ marginBottom: 8 }}>
-        <small style={{ display: 'block', opacity: 0.8 }}>پیشنهاد نوشتن امروز</small>
+        <small style={{ display: 'block', opacity: 0.8 }}>پیشنهاد نوشتن پروژه ۱۸۰</small>
         <span>{prompt}</span>
       </div>
       <div className="book" key={flip}>
+        <div className="book-head">
+          <b className="num">🌙 پروژهٔ ۱۸۰ · روز {fa(pDay)} از ۱۸۰</b>
+          <span className="num" style={{ fontSize: 13 }}>
+            🌿 پایبندی عادت‌های این روز: <b>{fa(habitPct)}٪</b> ({fa(doneHab)}/{fa(totalHab)})
+          </span>
+        </div>
         <div className="page">
-          <h4>حال امروز</h4>
+          <h4>حال و انرژی امروز</h4>
           <Scale v={e.mood} on={v => set({ mood: v })} icons={MOODS} />
-          <h4>انرژی</h4>
           <Scale v={e.energy} on={v => set({ energy: v })} icons={ENERGY} />
-          <h4>سپاسگزارم برای…</h4>
-          <textarea className="inp" rows={2} value={e.grat} onChange={ev => set({ grat: ev.target.value })} />
-          <h4>سه دستاورد</h4>
+          <h4>۳ موفقیت امروز</h4>
           {[0, 1, 2].map(i => (
             <input
               key={i}
               className="inp"
+              placeholder={`موفقیت ${fa(i + 1)}…`}
               value={e.ach[i] || ''}
               onChange={ev => {
                 const a = [...e.ach]
@@ -66,14 +79,18 @@ export function Journal() {
               }}
             />
           ))}
+          <h4>سپاسگزاری امروز</h4>
+          <textarea className="inp" rows={2} value={e.grat} onChange={ev => set({ grat: ev.target.value })} />
         </div>
         <div className="page">
-          <h4>سختیِ امروز</h4>
+          <h4>یک مانع امروز</h4>
           <textarea className="inp" rows={2} value={e.hard} onChange={ev => set({ hard: ev.target.value })} />
-          <h4>خاطره</h4>
-          <textarea className="inp" rows={3} value={e.mem} onChange={ev => set({ mem: ev.target.value })} />
+          <h4>پیشنهاد و اصلاح فردا</h4>
+          <textarea className="inp" rows={2} placeholder="فردا چه چیز کوچکی را راحت‌تر و بهتر می‌سازم؟" value={e.tomorrow || ''} onChange={ev => set({ tomorrow: ev.target.value })} />
+          <h4>خاطره و یادداشت دفترچه</h4>
+          <textarea className="inp" rows={2} value={e.mem} onChange={ev => set({ mem: ev.target.value })} />
           <h4>نوشتهٔ آزاد</h4>
-          <textarea className="inp" rows={5} value={e.text} onChange={ev => set({ text: ev.target.value })} />
+          <textarea className="inp" rows={4} value={e.text} onChange={ev => set({ text: ev.target.value })} />
         </div>
       </div>
       {analysis.label && (
@@ -92,7 +109,7 @@ export function Journal() {
             label="بازتاب هوشمند روی نوشتهٔ امروز"
             title="بازتاب ماه"
             build={() =>
-              `یادداشت ژورنال کاربر:\nسپاسگزاری: ${e.grat || '—'}\nسختی: ${e.hard || '—'}\nخاطره: ${e.mem || '—'}\nمتن آزاد: ${e.text || '—'}\nدر ۳ جملهٔ گرم و بدون قضاوت یک بازتاب الهام‌بخش و یک سؤال عمیق برای فردا بنویس.`
+              `یادداشت پروژه ۱۸۰ رویا (روز ${pDay}، پایبندی عادت ${habitPct}٪):\nموفقیت‌ها: ${e.ach.filter(Boolean).join('، ') || '—'}\nمانع: ${e.hard || '—'}\nپیشنهاد فردا: ${e.tomorrow || '—'}\nسپاسگزاری: ${e.grat || '—'}\nمتن آزاد: ${e.text || '—'}\nدر ۳ جملهٔ گرم، دارک‌آکادمیا و بدون سرزنش یک بازتاب الهام‌بخش بنویس.`
             }
           />
         </Card>
@@ -401,13 +418,20 @@ export function Goals() {
   const [s, up] = useLunar()
   const [t, setT] = useState('')
   const [dl, setDl] = useState('')
-  const [cat, setCat] = useState('شخصی')
-  const CATS = ['شخصی', 'دانشگاه', 'پژوهش', 'مهاجرت', 'مهلت‌ها']
+  const [cat, setCat] = useState('مهاجرت و زبان')
+  const [status, setStatus] = useState<GoalStatus>('current')
+  const [flt, setFlt] = useState<'all' | GoalStatus>('all')
+  const CATS = [...new Set([...ROYA_TASK_CATS.slice(1), 'شخصی', 'دانشگاه', ...s.goals.map((g: any) => g.cat).filter(Boolean)])]
   return (
     <>
       <Card title="هدف تازه">
         <input className="inp" placeholder="هدف" value={t} onChange={e => setT(e.target.value)} />
         <Chips opts={CATS} val={cat} on={setCat} />
+        <Chips
+          opts={Object.entries(GOAL_STATUS_LABELS).map(([k, l]) => [k, l])}
+          val={status}
+          on={(v: GoalStatus) => setStatus(v)}
+        />
         <div className="row">
           <input className="inp" type="date" value={dl} onChange={e => setDl(e.target.value)} />
           <button
@@ -415,7 +439,7 @@ export function Goals() {
             onClick={() => {
               if (!t.trim()) return
               up(d => {
-                d.goals.push({ id: Date.now(), title: t.trim(), cat, deadline: dl, steps: [] })
+                d.goals.push({ id: Date.now(), title: t.trim(), cat, status, deadline: dl, steps: [] })
               })
               setT('')
             }}
@@ -424,8 +448,13 @@ export function Goals() {
           </button>
         </div>
       </Card>
+      <Chips
+        opts={[['all', 'همه'], ...Object.entries(GOAL_STATUS_LABELS).map(([k, l]) => [k, l])]}
+        val={flt}
+        on={(v: any) => setFlt(v)}
+      />
       {CATS.map(c => {
-        const gs = s.goals.filter((g: any) => g.cat === c)
+        const gs = s.goals.filter((g: any) => g.cat === c && (flt === 'all' || (g.status || 'current') === flt))
         if (!gs.length) return null
         return (
           <div key={c}>
@@ -466,17 +495,37 @@ function Goal({ g }: { g: any }) {
   const p = g.steps.length ? done / g.steps.length : 0
   const days = g.deadline ? Math.ceil((parseIso(g.deadline).getTime() - Date.now()) / 864e5) : null
   const forecast = smartGoalForecast(g)
+  const gst: GoalStatus = g.status || 'current'
 
   return (
     <Card>
       <div className="row between">
         <div className="grow">
-          <b>{g.title}</b>
+          <div className="row" style={{ gap: 6 }}>
+            <b>{g.title}</b>
+            <StatusTag status={gst} />
+          </div>
           <small style={{ display: 'block' }}>{forecast}</small>
           {days !== null && <small>{days >= 0 ? fa(days) + ' روز تا مهلت (' + fmtJ(g.deadline) + ')' : 'مهلت گذشته'}</small>}
         </div>
         <Ring v={p} size={58} label={fa(Math.round(p * 100)) + '٪'} color="#8dffb8" />
       </div>
+      <select
+        className="inp sm"
+        style={{ margin: '6px 0' }}
+        value={gst}
+        onChange={e =>
+          up(d => {
+            d.goals.find((k: any) => k.id === g.id).status = e.target.value
+          })
+        }
+      >
+        {Object.entries(GOAL_STATUS_LABELS).map(([k, l]) => (
+          <option key={k} value={k}>
+            وضعیت: {l}
+          </option>
+        ))}
+      </select>
       {g.steps.map((x: any, i: number) => (
         <div key={i} className={'item' + (x.done ? ' done' : '')}>
           <button
@@ -533,9 +582,50 @@ export function Health() {
     })
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6))
   const hi = smartHealthInsights(s)
+  const wEntries = Object.entries(s.health || {})
+    .filter(([, v]: any) => v?.weight > 0)
+    .sort()
+  const latestW = h.weight || (wEntries.length ? (wEntries[wEntries.length - 1][1] as any).weight : 80)
+  const startW = s.roya?.identity?.startWeightKg || 80
+  const targetW = s.roya?.identity?.targetWeightKg || 66
+  const wProg = Math.min(1, Math.max(0, (startW - latestW) / Math.max(1, startW - targetW)))
 
   return (
     <>
+      <Card title="مسیر تندرستی و تناسب اندام رویا">
+        <div className="row between" style={{ marginBottom: 6 }}>
+          <div>
+            <b className="num">{fa(startW)} ← {fa(targetW)} کیلوگرم</b>
+            <small style={{ display: 'block' }}>
+              قد {fa(s.roya?.identity?.heightCm || 164)} سانتی‌متر · آخرین وزن: {fa(latestW)} کیلو (بدون عجله و با ثبات آرام)
+            </small>
+          </div>
+          <Ring v={wProg} size={62} color="#6ee7b7" label={fa(Math.round(wProg * 100)) + '٪'} />
+        </div>
+        <div className="tip">
+          🍳 یادآور روزانه: آماده‌سازی ناهار خانگی دو نفره حدود ساعت ۹ صبح (غذای ایرانی متعادل، مصرف کمتر ماهی و تن) + یوگا / تمرین در خانه.
+        </div>
+        <div className="chips">
+          {[
+            ['یوگا ۲۰ دقیقه', 20],
+            ['تمرین قدرتی خانه ۳۰ دقیقه', 30],
+            ['پیاده‌روی ۴۰ دقیقه', 40],
+          ].map(([label, mins]: any) => (
+            <button
+              key={label}
+              type="button"
+              className="chip"
+              onClick={() => {
+                set({ exercise: (h.exercise || 0) + mins })
+                sfx.done()
+                gain(8)
+              }}
+            >
+              🧘‍♀️ +{label}
+            </button>
+          ))}
+        </div>
+      </Card>
       <Card title="آب امروز">
         <div className="center">
           <Glass pct={Math.min(1, wat / goal)} goal={wat >= goal} />

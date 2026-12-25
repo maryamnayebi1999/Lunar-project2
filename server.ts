@@ -16,12 +16,19 @@ const ai = process.env.GEMINI_API_KEY
     })
   : null
 
-function lunarSystem(todayIso?: string, jalaliDate?: string) {
+function lunarSystem(todayIso?: string, jalaliDate?: string, profileContext?: string) {
   const datePart = todayIso ? `امروز ${todayIso}${jalaliDate ? ` (${jalaliDate})` : ''} است.` : ''
-  return `تو «ماه»، دستیار هوشمند، مهربان، دقیق و خوش‌بیان پلنر فارسی LUNAR هستی. ${datePart}
+  const profilePart =
+    typeof profileContext === 'string' && profileContext.trim()
+      ? `\n\nزمینهٔ پروفایل کاربر (داده‌های زندهٔ برنامه):\n${profileContext.trim().slice(0, 2500)}`
+      : ''
+  return `تو «ماه»، دستیار هوشمند، مهربان، دقیق و خوش‌بیان پلنر فارسی LUNAR برای رویا هستی. ${datePart}
 همیشه به فارسی روان، کوتاه و کاربردی بنویس. لحن گرم، انگیزه‌بخش و بدون سرزنش داشته باش.
-هیچ توصیهٔ پزشکی، دارویی یا تشخیصی قطعی نده؛ در مسائل سلامت فقط پیشنهادهای عمومی سبک زندگی بده و برای تشخیص به پزشک ارجاع بده.
-هیچ توصیهٔ مالی تخصصی نده؛ فقط الگوهای عددی و مدیریت بودجهٔ روزمره را تحلیل کن.`
+نکات مهم دقت و ایمنی:
+۱) هیچ توصیهٔ پزشکی، دارویی یا تشخیصی قطعی برای درمان خود یا بیماران نده؛ مطالب بالینی صرفاً برای مرور آموزشی هستند و تصمیم نهایی بر عهدهٔ پزشک و مراجع معتبر است.
+۲) هیچ گایدلاین، مقاله، ژورنال، کد DOI، رفرنس یا عدد تاریخی تأییدنشده را از خودت اختراع نکن.
+۳) هرگز برند The Ordinary یا محصولات تکراری را در روتین پوستی پیشنهاد نده.
+۴) هیچ توصیهٔ مالی یا سرمایه‌گذاری تخصصی نده؛ فقط الگوهای بودجهٔ روزمره را تحلیل کن.${profilePart}`
 }
 
 async function runWithRetry<T>(fn: () => Promise<T>, tries = 2): Promise<T> {
@@ -70,6 +77,7 @@ async function start() {
     const system = typeof req.body?.system === 'string' ? req.body.system : undefined
     const todayIso = typeof req.body?.todayIso === 'string' ? req.body.todayIso : undefined
     const jalaliDate = typeof req.body?.jalaliDate === 'string' ? req.body.jalaliDate : undefined
+    const profileContext = typeof req.body?.profileContext === 'string' ? req.body.profileContext : undefined
     const history = Array.isArray(req.body?.history) ? req.body.history.slice(-8) : []
     const thinking = req.body?.thinking === 'low' || req.body?.thinking === 'medium' || req.body?.thinking === 'minimal'
       ? req.body.thinking
@@ -86,7 +94,7 @@ async function start() {
         ai.interactions.create({
           model: MODEL,
           input: inputText,
-          system_instruction: system || lunarSystem(todayIso, jalaliDate),
+          system_instruction: system || lunarSystem(todayIso, jalaliDate, profileContext),
           generation_config: { thinking_level: thinking },
           store: false,
         })
@@ -110,6 +118,7 @@ async function start() {
     const schema = req.body?.schema && typeof req.body.schema === 'object' ? req.body.schema : undefined
     const todayIso = typeof req.body?.todayIso === 'string' ? req.body.todayIso : undefined
     const jalaliDate = typeof req.body?.jalaliDate === 'string' ? req.body.jalaliDate : undefined
+    const profileContext = typeof req.body?.profileContext === 'string' ? req.body.profileContext : undefined
 
     try {
       const interaction = await runWithRetry(() =>
@@ -117,7 +126,7 @@ async function start() {
           model: MODEL,
           input: prompt.slice(0, 5000),
           system_instruction:
-            lunarSystem(todayIso, jalaliDate) +
+            lunarSystem(todayIso, jalaliDate, profileContext) +
             '\nفقط یک JSON معتبر برگردان و هیچ متن اضافه‌ای خارج از JSON ننویس.',
           generation_config: { thinking_level: 'low' },
           response_format: schema
