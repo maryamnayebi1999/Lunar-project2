@@ -1,8 +1,8 @@
-name: Deploy LUNAR
+name: Build and Deploy LUNAR
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -20,61 +20,94 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Unzip project
-        run: |
-          Z=$(find . -maxdepth 1 -name "*.zip" | head -n 1)
-          if [ -n "$Z" ]; then
-            echo "Extracting $Z"
-            mkdir -p _unz
-            unzip -o -q "$Z" -d _unz
-            # اگر ZIP یک پوشهٔ والد داشت، همان را ریشه بگیر
-            if [ ! -f _unz/package.json ] && [ "$(ls -A _unz | wc -l)" = "1" ] && [ -d "_unz/$(ls _unz)" ]; then
-              SRC="_unz/$(ls _unz)"
-            else
-              SRC="_unz"
-            fi
-            mkdir -p _app
-            cp -R "$SRC"/. _app/
-            # فایل‌های بیرون ZIP (اگر هست) هم اضافه می‌شوند، ولی روی ZIP اولویت ندارند
-            [ -d src ] && cp -Rn src _app/ || true
-          else
-            mkdir -p _app
-            rsync -a --exclude=_app --exclude=.git ./ _app/
-          fi
+      - name: Start timer
+        run: echo "START_TS=$(date +%s)" >> "$GITHUB_ENV"
 
-      - name: Find project folder
-        id: find
+      - name: "1 - Find ZIP / پیدا کردن ZIP"
+        id: findzip
         run: |
-          P=$(find _app -name package.json -not -path "*/node_modules/*" | head -n 1)
-          if [ -z "$P" ]; then
-            echo "package.json not found. Files:"
-            ls -laR _app | head -n 80
+          echo "STEP=1 - Find ZIP" >> "$GITHUB_ENV"
+          ZIP=$(find . -maxdepth 1 -type f -iname '*.zip' | sort | head -n 1)
+          if [ -z "$ZIP" ]; then
+            echo "::error::هیچ فایل ZIP در ریشهٔ مخزن نیست. / No ZIP file found in repository root."
             exit 1
           fi
-          D=$(dirname "$P")
-          echo "dir=$D" >> "$GITHUB_OUTPUT"
-          echo "Project dir: $D"
-          ls -la "$D"
+          echo "Found: $ZIP"
+          echo "zip=$ZIP" >> "$GITHUB_OUTPUT"
+
+      - name: "2 - Extract / باز کردن ZIP"
+        run: |
+          echo "STEP=2 - Extract" >> "$GITHUB_ENV"
+          rm -rf /tmp/unz && mkdir -p /tmp/unz
+          unzip -q "${{ steps.findzip.outputs.zip }}" -d /tmp/unz
+
+      - name: "3 - Locate project / پیدا کردن پروژه"
+        id: locate
+        run: |
+          echo "STEP=3 - Locate project" >> "$GITHUB_ENV"
+          DIR=""
+          while IFS= read -r PKG; do
+            D=$(dirname "$PKG")
+            if [ -f "$D/index.html" ] || [ -f "$D/src/main.tsx" ] || [ -f "$D/src/main.ts" ]; then DIR="$D"; break; fi
+          done < <(find /tmp/unz -name package.json -not -path '*/node_modules/*' -not -path '*/__MACOSX/*' | awk '{print gsub("/","/"), $0}' | sort -n | cut -d' ' -f2-)
+          if [ -z "$DIR" ]; then
+            echo "::error::پروژه‌ای (package.json + ورودی برنامه) داخل ZIP پیدا نشد. / No project (package.json + app entry) found inside the ZIP."
+            exit 1
+          fi
+          echo "Project dir: $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
+      - name: "4 - Assemble build folder / ساخت پوشهٔ بیلد"
+        run: |
+          echo "STEP=4 - Assemble" >> "$GITHUB_ENV"
+          rm -rf /tmp/build && mkdir -p /tmp/build
+          cp -r "${{ steps.locate.outputs.dir }}"/. /tmp/build/
+          ZIPNAME=$(basename "${{ steps.findzip.outputs.zip }}")
+          shopt -s dotglob
+          for item in *; do
+            case "$item" in .git|.github|node_modules|"$ZIPNAME") continue;; esac
+            cp -rn "$item" /tmp/build/ 2>/dev/null || true
+          done
 
       - uses: actions/setup-node@v4
         with:
           node-version: 20
 
-      - name: Install
-        working-directory: ${{ steps.find.outputs.dir }}
-        run: npm install --no-audit --no-fund
+      - name: "5 - Install dependencies / نصب وابستگی‌ها"
+        working-directory: /tmp/build
+        run: |
+          echo "STEP=5 - Install" >> "$GITHUB_ENV"
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
 
-      - name: Build
-        working-directory: ${{ steps.find.outputs.dir }}
-        run: npm run build
+      - name: "6 - Build / بیلد"
+        working-directory: /tmp/build
+        run: |
+          echo "STEP=6 - Build" >> "$GITHUB_ENV"
+          npm run build
 
-      - uses: actions/configure-pages@v5
+      - name: Configure Pages
+        id: pages
+        continue-on-error: true
+        uses: actions/configure-pages@v5
         with:
           enablement: true
 
+      - name: "7 - Upload artifact"
+        run: echo "STEP=7 - Upload artifact" >> "$GITHUB_ENV"
+
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: ${{ steps.find.outputs.dir }}/dist
+          path: /tmp/build/dist
+
+      - name: Report failure step
+        if: failure()
+        run: |
+          echo "::error::Build failed at step / مرحلهٔ شکست‌خورده: ${STEP:-unknown}"
+
+      - name: Report duration
+        if: always()
+        run: |
+          echo "Duration / زمان اجرا: $(( $(date +%s) - START_TS )) seconds"
 
   deploy:
     needs: build
