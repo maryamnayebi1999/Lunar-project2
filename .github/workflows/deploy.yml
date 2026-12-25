@@ -18,29 +18,34 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
 
       - name: Start timer
         run: echo "START_TS=$(date +%s)" >> "$GITHUB_ENV"
 
-      - name: Build directly from repository root or fallback ZIP
+      - name: Install and Build LUNAR
         id: buildsrc
         run: |
-          echo "STEP=1 - Prepare & Build" >> "$GITHUB_ENV"
+          echo "STEP=1 - Install & Build" >> "$GITHUB_ENV"
           if [ -f "package.json" ]; then
             echo "Building directly from live repository root..."
-            if [ -f package-lock.json ]; then npm ci; else npm install; fi
-            if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts['build:pages'] ? 0 : 1)"; then
+            if [ -f package-lock.json ]; then
+              npm ci
+            else
+              npm install --no-audit --no-fund
+            fi
+            if node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));process.exit(p.scripts&&p.scripts['build:pages']?0:1)"; then
               npm run build:pages
             else
               npx vite build
             fi
-            OUT_DIR="dist"
+            OUT_DIR="$GITHUB_WORKSPACE/dist"
           else
             ZIP=$(find . -maxdepth 1 -type f -iname '*.zip' | sort | head -n 1)
             if [ -z "$ZIP" ]; then
@@ -52,14 +57,22 @@ jobs:
             PKG=$(find /tmp/unz -name package.json -not -path '*/node_modules/*' -not -path '*/__MACOSX/*' | head -n 1)
             cp -r "$(dirname "$PKG")"/. /tmp/build/
             cd /tmp/build
-            if [ -f package-lock.json ]; then npm ci; else npm install; fi
+            if [ -f package-lock.json ]; then npm ci; else npm install --no-audit --no-fund; fi
             npm run build
             OUT_DIR="/tmp/build/dist"
           fi
+
+          if [ ! -f "$OUT_DIR/index.html" ]; then
+            echo "::error::Build output $OUT_DIR/index.html was not generated."
+            exit 1
+          fi
+
           echo "out_dir=$OUT_DIR" >> "$GITHUB_OUTPUT"
-          echo "### LUNAR Build Summary" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Output directory: \`$OUT_DIR\`" >> "$GITHUB_STEP_SUMMARY"
-          ls -lh "$OUT_DIR" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### LUNAR Build Summary"
+            echo "- Output directory: \`$OUT_DIR\`"
+            ls -lh "$OUT_DIR"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Configure Pages
         id: pages
@@ -75,8 +88,7 @@ jobs:
 
       - name: Report duration
         if: always()
-        run: |
-          echo "Duration: $(( $(date +%s) - START_TS )) seconds"
+        run: echo "Duration: $(( $(date +%s) - START_TS )) seconds"
 
   deploy:
     needs: build
@@ -85,9 +97,14 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - id: deployment
+      - name: Deploy to GitHub Pages
+        id: deployment
         uses: actions/deploy-pages@v4
+
       - name: Summarize deployed URL
+        if: always()
         run: |
-          echo "### LUNAR Deployed" >> "$GITHUB_STEP_SUMMARY"
-          echo "URL: ${{ steps.deployment.outputs.page_url }}" >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "### LUNAR Deployed"
+            echo "URL: ${{ steps.deployment.outputs.page_url }}"
+          } >> "$GITHUB_STEP_SUMMARY"
