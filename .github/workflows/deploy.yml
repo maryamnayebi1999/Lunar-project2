@@ -29,21 +29,25 @@ jobs:
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then
-            npm ci --no-audit --no-fund
+            npm ci --no-audit --no-fund || npm install --no-audit --no-fund
           else
             npm install --no-audit --no-fund
           fi
 
-      - name: Build
-        run: npx vite build
+      - name: Build static site for GitHub Pages
+        run: |
+          npm run build:pages
+          cp dist/index.html dist/404.html
+          touch dist/.nojekyll
 
-      - name: Setup Pages
+      - name: Configure GitHub Pages
+        id: pages
         continue-on-error: true
         uses: actions/configure-pages@v5
         with:
           enablement: true
 
-      - name: Upload artifact
+      - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: ./dist
@@ -51,10 +55,38 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url || 'https://maryamnayebi1999.github.io/Lunar-project2/' }}
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || 'https://maryamnayebi1999.github.io/Lunar-project2/' }}
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Report Live GitHub Pages URL
+        if: always()
+        env:
+          DEPLOY_URL: ${{ steps.deployment.outputs.page_url || 'https://maryamnayebi1999.github.io/Lunar-project2/' }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "### 🌙 LUNAR — Purple Moon (GitHub Pages)"
+            echo ""
+            echo "🚀 **آدرس مستقیم سایت روی گیت‌هاب / Live Site:**"
+            echo "👉 [**$DEPLOY_URL**]($DEPLOY_URL)"
+            echo ""
+            echo "| مورد | مقدار |"
+            echo "| :--- | :--- |"
+            echo "| **وضعیت / Status** | \`$STATUS\` |"
+            echo "| **مخزن / Repository** | \`$REPO\` |"
+            echo "| **شاخه / Branch** | \`$BRANCH\` |"
+            echo "| **کامیت / Commit** | \`${SHA:0:7}\` |"
+            echo ""
+            echo "> در صورت نمایش خطای تنظیمات، از مسیر **Settings → Pages → Build and deployment → Source** گزینهٔ **GitHub Actions** را انتخاب کنید."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::notice title=GitHub Pages Live Site::LUNAR is live at $DEPLOY_URL"

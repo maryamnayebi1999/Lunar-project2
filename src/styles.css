@@ -189,6 +189,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .hero-meta{color:rgba(244,238,255,.86)}
 [data-mode=light] .hero-meta{color:var(--soft)}
 .bigclock{
+  direction:ltr;unicode-bidi:isolate;display:inline-flex;align-items:baseline;gap:2px;
   font-size:clamp(40px,6.4vw,54px);font-weight:700;line-height:1.06;
   background:linear-gradient(135deg,#fff,#ead6ff 48%,#ffd978);
   -webkit-background-clip:text;background-clip:text;color:transparent;
@@ -200,7 +201,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   filter:none;
 }
 .clock-colon{display:inline-block;margin:0 2px;font-weight:700;animation:blink 1.4s ease-in-out infinite}
-.bigclock span{font-size:18px;margin-right:6px;opacity:.75}
+.bigclock span{font-size:18px;margin-left:6px;opacity:.75}
 
 .moonorb-wrap{position:relative;display:grid;place-items:center;flex:none}
 .moonorb-halo{
@@ -453,10 +454,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .dock small{font-size:11px;color:var(--soft);white-space:nowrap}
 
 .mini{
-  position:fixed;bottom:calc(82px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  position:fixed;bottom:calc(90px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
   width:min(480px,calc(100% - 24px));display:flex;gap:8px;align-items:center;
   background:linear-gradient(145deg,var(--glass),var(--glass2));border:1px solid var(--line);
-  border-radius:18px;padding:6px 12px;backdrop-filter:blur(20px);z-index:29;box-shadow:var(--shadow);
+  border-radius:18px;padding:7px 14px;backdrop-filter:blur(22px);z-index:29;box-shadow:0 10px 30px rgba(0,0,0,.38);
 }
 .mini.min{width:50px;left:auto;right:14px;transform:none;padding:0;justify-content:center}
 
@@ -934,3 +935,183 @@ select.inp option{color:#111;background:#fff}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* ========================================================
+   Aesthetic Life OS Upgrades (Inspired by Video & Dark Academia)
+   ======================================================== */
+
+.landscape-hero{
+  grid-column:1 / -1;
+  position:relative;border-radius:24px;overflow:hidden;
+  border:1px solid var(--line);box-shadow:var(--shadow);
+  margin-bottom:14px;min-height:220px;
+}
+.landscape-canvas{position:absolute;inset:0;pointer-events:none}
+.landscape-svg{width:100%;height:100%;display:block}
+.landscape-content{position:relative;z-index:2;padding:18px 20px 14px;backdrop-filter:blur(2px)}
+.editorial-greeting{
+  font-family:"Vazirmatn",Georgia,serif;font-size:24px;font-weight:800;
+  margin:0;color:#fff;text-shadow:0 2px 16px rgba(0,0,0,.65);
+}
+@media(min-width:640px){.editorial-greeting{font-size:28px}}
+.landscape-subtitle{
+  display:inline-block;font-size:12.5px;color:#f8f3ff;margin:6px 0 10px;
+  padding:4px 12px;border-radius:99px;background:rgba(16,8,44,.52);backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,.12);text-shadow:0 1px 6px rgba(0,0,0,.55);
+}
+.bloom-count{color:#ffd978;text-shadow:0 0 12px rgba(255,217,120,.7)}
+.landscape-topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.landscape-badges{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.l-badge{
+  display:inline-flex;align-items:center;gap:4px;
+  padding:5px 12px;border-radius:99px;font-size:12px;color:#fff;
+  background:rgba(18,10,48,.72);border:1px solid rgba(255,255,255,.2);
+  backdrop-filter:blur(14px);box-shadow:0 4px 14px rgba(0,0,0,.3);
+}
+.l-badge.music-badge{cursor:pointer;transition:all .2s var(--ease)}
+.l-badge.music-badge:hover{transform:translateY(-1px);background:rgba(30,16,74,.85)}
+.l-badge.music-badge.active{border-color:#ffd978;box-shadow:0 0 14px rgba(255,217,120,.5)}
+.playing-eq{display:inline-flex;align-items:flex-end;gap:2.5px;height:12px;margin-left:4px}
+.playing-eq i{width:2.5px;background:#ffd978;border-radius:2px;animation:eq-bounce .8s ease-in-out infinite alternate}
+.playing-eq i:nth-child(2){animation-delay:.25s}
+.playing-eq i:nth-child(3){animation-delay:.5s}
+@keyframes eq-bounce{0%{height:3px}100%{height:12px}}
+.theme-switcher{
+  display:flex;gap:3px;background:rgba(18,10,48,.72);border:1px solid rgba(255,255,255,.2);
+  border-radius:99px;padding:2px 4px;backdrop-filter:blur(14px);
+}
+.t-btn{
+  min-height:unset;height:28px;width:28px;border-radius:50%;border:0;
+  display:grid;place-items:center;font-size:14px;opacity:.65;transition:all .2s;
+}
+.t-btn.on{opacity:1;background:rgba(255,255,255,.24);transform:scale(1.1)}
+
+.garland-bar{position:relative;margin-top:6px;padding-top:12px}
+.garland-line{
+  position:absolute;top:10px;left:8px;right:8px;height:2px;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);
+}
+.garland-items{display:flex;justify-content:space-between;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.garland-bulb{
+  display:flex;flex-direction:column;align-items:center;min-height:unset;
+  background:none;border:0;cursor:pointer;padding:0 3px;transition:transform .2s;flex:none;
+}
+.garland-bulb:hover{transform:translateY(-3px) scale(1.08)}
+.bulb-wire{width:1px;height:8px;background:rgba(255,255,255,.45);margin-bottom:2px}
+.bulb-core{
+  width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;
+  background:rgba(18,10,48,.75);border:1.5px solid rgba(255,255,255,.24);
+  box-shadow:0 2px 8px rgba(0,0,0,.35);transition:all .3s var(--ease);
+}
+.garland-bulb.on .bulb-core{
+  background:rgba(255,217,120,.3);border-color:#ffd978;
+  box-shadow:0 0 16px rgba(255,217,120,.8);transform:scale(1.14);
+}
+.bulb-tip{font-size:10px;color:rgba(255,255,255,.9);max-width:64px;margin-top:3px;text-shadow:0 1px 4px #000}
+
+/* Realistic Water Glass Widget */
+.water-glass-card{padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between}
+.water-pct{font-size:16px;font-weight:800;color:#38bdf8}
+.water-visual-wrap{display:flex;justify-content:center;align-items:center;flex:1;padding:12px 0 16px}
+.glass-tumbler{
+  width:104px;height:136px;border:2.5px solid rgba(255,255,255,.42);border-top:1.5px solid rgba(255,255,255,.7);
+  border-radius:6px 6px 26px 26px;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.02));
+  box-shadow:inset 0 0 18px rgba(255,255,255,.16),0 12px 28px rgba(2,132,199,.3);
+}
+.glass-tumbler::before{
+  content:'';position:absolute;top:10px;left:7px;width:3px;bottom:14px;border-radius:2px;
+  background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(255,255,255,.05));
+  z-index:6;pointer-events:none;
+}
+.liquid-level{
+  position:absolute;bottom:0;left:0;right:0;
+  background:linear-gradient(180deg,#38bdf8 0%,#0284c7 60%,#0369a1 100%);
+  transition:height .55s var(--ease);
+}
+.liquid-surface{
+  position:absolute;top:-6px;left:-20px;right:-20px;height:12px;border-radius:50%;
+  background:#7dd3fc;opacity:.88;animation:waveflow 2.4s ease-in-out infinite alternate;
+}
+.ice-cube{
+  position:absolute;width:20px;height:20px;border-radius:4px;
+  background:rgba(255,255,255,.55);border:1px solid rgba(255,255,255,.85);
+  backdrop-filter:blur(4px);box-shadow:inset 0 0 6px #fff,0 2px 6px rgba(0,0,0,.25);
+  animation:bob 3.2s ease-in-out infinite;
+}
+.ice-1{top:8px;left:14px;transform:rotate(14deg)}
+.ice-2{top:16px;right:16px;transform:rotate(-20deg);animation-delay:-1.2s}
+.bubble{
+  position:absolute;border-radius:50%;background:rgba(255,255,255,.6);
+  border:1px solid rgba(255,255,255,.85);box-shadow:inset 0 0 3px #fff;
+  animation:rise-bubble 2.8s ease-in infinite;pointer-events:none;
+}
+.b1{width:6px;height:6px;left:24%;bottom:4px;animation-duration:2.4s}
+.b2{width:8px;height:8px;right:26%;bottom:6px;animation-duration:3.1s;animation-delay:1.1s}
+.b3{width:5px;height:5px;left:54%;bottom:2px;animation-duration:2.7s;animation-delay:.55s}
+@keyframes rise-bubble{
+  0%{transform:translateY(0) scale(.8);opacity:0}
+  20%{opacity:.85}
+  80%{opacity:.85}
+  100%{transform:translateY(-75px) scale(1.15);opacity:0}
+}
+.water-actions{display:flex;gap:8px;justify-content:center}
+
+/* Sleep Arc Slider Widget */
+.sleep-arc-card{padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between}
+.sleep-arc-stage{position:relative;display:flex;justify-content:center;align-items:center;margin:2px 0 6px}
+.sleep-arc-svg{width:100%;max-width:230px;height:auto;touch-action:none;user-select:none;cursor:pointer}
+.sleep-readout{position:absolute;bottom:10px;text-align:center;pointer-events:none}
+.big-sleep-num{font-size:26px;font-weight:800;color:#fef08a;text-shadow:0 0 14px rgba(254,240,138,.6);display:block;direction:ltr}
+.week-sleep-pills{display:flex;justify-content:space-between;gap:4px;padding:8px 10px;border-radius:16px;background:rgba(0,0,0,.22)}
+.w-sleep-col{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;flex:1}
+.w-sleep-col.today{font-weight:700;color:#ffd978}
+.sleep-bar-wrap{width:8px;height:34px;border-radius:4px;background:rgba(255,255,255,.1);position:relative;overflow:hidden}
+.sleep-bar-fill{position:absolute;bottom:0;left:0;right:0;border-radius:4px;background:linear-gradient(180deg,#a855f7,#6366f1);transition:height .4s}
+.sleep-presets{display:flex;flex-wrap:nowrap;justify-content:center;gap:4px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
+.sleep-presets .chip.sm{min-height:unset;padding:4px 8px;font-size:11.5px;white-space:nowrap;flex:none;direction:ltr}
+
+/* Life Balance Tri-Rings Widget */
+.life-balance-card{padding:14px 16px}
+.balance-content-row{display:flex;align-items:center;gap:16px}
+.tri-rings-stage{position:relative;width:125px;height:125px;flex:none}
+.tri-rings-svg{width:100%;height:100%}
+.balance-center-label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.balance-center-label b{font-size:20px;font-weight:800;color:#fff}
+.balance-center-label small{font-size:11px;opacity:.8}
+.balance-legend{display:flex;flex-direction:column;gap:8px;flex:1}
+.legend-row{display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;padding:4px 8px;border-radius:8px;transition:background .2s}
+.legend-row:hover{background:rgba(255,255,255,.07)}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+.dot-body{background:#34d399;box-shadow:0 0 8px #34d399}
+.dot-mind{background:#c084fc;box-shadow:0 0 8px #c084fc}
+.dot-life{background:#60a5fa;box-shadow:0 0 8px #60a5fa}
+
+/* The Year Board (Where You're Headed) */
+.year-board-card{padding:16px 18px;margin-bottom:14px}
+.year-board-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px;flex-wrap:wrap;gap:8px}
+.year-kicker{font-size:11.5px;font-weight:700;color:#ffd978;text-transform:uppercase;letter-spacing:.04em}
+.big-year-heading{font-size:32px;font-family:"Vazirmatn",Georgia,serif;font-weight:800;margin:2px 0;color:#fff;text-shadow:0 0 16px rgba(184,148,255,.45)}
+.year-subtext{font-size:12px;opacity:.85;margin:0}
+.year-tabs{display:flex;gap:4px;background:rgba(0,0,0,.3);padding:3px;border-radius:99px}
+.y-tab{min-height:unset;padding:4px 12px;border-radius:99px;font-size:12px;border:0;opacity:.65;transition:all .2s}
+.y-tab.on{opacity:1;background:var(--ac);color:#fff;font-weight:700}
+.year-pillars-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.pillar-card{
+  padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);
+  cursor:pointer;transition:all .2s var(--ease);
+}
+.pillar-card:hover{transform:translateY(-2px);border-color:var(--pc,var(--ac));background:rgba(255,255,255,.08)}
+.pillar-ic{font-size:20px}
+.pillar-title{font-size:13.5px;display:block;margin-bottom:2px}
+.pillar-note{font-size:11px;opacity:.8;display:block}
+
+/* Subtle Landscape Animations */
+@keyframes waveflow{from{transform:translateX(-6px) scaleY(.9)}to{transform:translateX(6px) scaleY(1.1)}}
+@keyframes anim-balloon{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
+.anim-balloon{animation:anim-balloon 7s ease-in-out infinite}
+.anim-star-glow{animation:blink 2s ease-in-out infinite}
+
+/* Aesthetic Widget Responsive Grid */
+.aesthetic-widget-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-bottom:12px}
+

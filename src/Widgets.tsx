@@ -5,6 +5,12 @@ import { Bars, Ring } from './art'
 import { timeOfDay } from './Room'
 import { upcoming, evLabel } from './Events'
 import { useMusic, toggleMusic, TRACKS } from './music'
+import {
+  WaterGlassWidget,
+  SleepArcWidget,
+  LifeBalanceWidget,
+  YearBoardWidget,
+} from './AestheticWidgets'
 const CITIES:any={tehran:['تهران',35.69,51.39],isfahan:['اصفهان',32.65,51.67],shiraz:['شیراز',29.59,52.58],mashhad:['مشهد',36.3,59.6],tabriz:['تبریز',38.08,46.29],rasht:['رشت',37.28,49.58],ahvaz:['اهواز',31.32,48.67],yazd:['یزد',31.89,54.37]}
 const QUOTES=['امروز به خودت مهربان باش.','قدم‌های کوچک هم قدم‌اند.','استراحت هم بخشی از کار است.','نیازی نیست همه‌چیز امروز تمام شود.','تو از چیزی که فکر می‌کنی جلوتری.','نفس عمیق؛ آرام؛ ادامه.','ماه هم هر شب کامل نیست و همچنان زیباست.']
 const wDesc=(c:number)=>c===0?'صاف ☀️':c<4?'نیمه‌ابری ⛅':c<50?'مه‌آلود 🌫️':c<70?'بارانی 🌧️':c<80?'برفی ❄️':'بارانی 🌦️'
@@ -15,6 +21,8 @@ function Weather(){
   return <><select className="inp sm" value={s.city} onChange={e=>up(d=>{d.city=e.target.value})}>{Object.entries(CITIES).map(([k,v]:any)=><option key={k} value={k}>{v[0]}</option>)}</select>
     {w==='err'?<small>آفلاین</small>:w?<><h3>{fa(Math.round(w.temperature_2m))}°</h3><small>{wDesc(w.weather_code)}</small><small>{wTip(w.temperature_2m,w.weather_code)}</small>{w.sr&&<small>🌅 {fa(w.sr)} · 🌇 {fa(w.ss)}{w.rain!=null?' · ☔ '+fa(w.rain)+'٪':''}</small>}</>:<small>…</small>}</>
 }
+
+
 export function Widget({id}:{id:string}){
   const [s,up]=useLunar();const t=todayIso();const music=useMusic()
   const [now,setNow]=useState(new Date());useEffect(()=>{const i=setInterval(()=>setNow(new Date()),30000);return()=>clearInterval(i)},[])
@@ -32,6 +40,10 @@ export function Widget({id}:{id:string}){
     case 'weather':return <Weather/>
     case 'today':return <><small>کارهای امروز</small><h3>{fa(doneT)}/{fa(todayT.length)}</h3><Ring v={todayT.length?doneT/todayT.length:0} size={54}/></>
     case 'water':return <><small>آب</small><h3>💧 {fa(s.water[t]||0)}/{fa(8)}</h3><button className="btn sm" onClick={()=>up(d=>{d.water[t]=(d.water[t]||0)+1})}>+</button></>
+    case 'waterCup':return <WaterGlassWidget />
+    case 'sleepArc':return <SleepArcWidget />
+    case 'balance':return <LifeBalanceWidget />
+    case 'yearBoard':return <YearBoardWidget />
     case 'mood':return <><small>حال امروز</small><h3>{['—','😞','😕','😐','🙂','🤩'][s.health[t]?.mood||0]}</h3></>
     case 'focus':return <><small>تمرکز</small><h3>{fa(foc)} دقیقه</h3></>
     case 'habits':return <><small>عادت‌ها</small><h3>{fa(hab)}/{fa(s.habits.length)}</h3></>

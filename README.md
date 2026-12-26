@@ -2,6 +2,9 @@
 
 پلنر فارسی، راست‌به‌چپ، با تقویم جلالی. همهٔ داده‌ها فقط روی دستگاه کاربر (localStorage) ذخیره می‌شود.
 
+## 🌐 نسخه آنلاین (GitHub Pages)
+- **آدرس وبگاه زنده:** [https://maryamnayebi1999.github.io/Lunar-project2/](https://maryamnayebi1999.github.io/Lunar-project2/)
+
 ## اجرا
 ```
 npm install

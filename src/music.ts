@@ -86,9 +86,11 @@ export const TRACKS: TrackMeta[] = [
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let delayNode: DelayNode | null = null
+let bufferSource: AudioBufferSourceNode | null = null
 let stepTimer: number | null = null
 let sleepTimer: number | null = null
 let extAudio: HTMLAudioElement | null = null
+const bufferCache: Record<string, AudioBuffer> = {}
 
 export const musicState = {
   playing: false,
@@ -97,7 +99,7 @@ export const musicState = {
   name: 'مهتاب بنفش',
   open: false,
   min: false,
-  vol: 0.42,
+  vol: 0.65,
   sleepAt: 0,
   error: '',
 }
@@ -119,7 +121,7 @@ export function useMusic() {
   return musicState
 }
 
-function ensureAudio() {
+export function ensureAudio(): AudioContext | null {
   if (typeof window === 'undefined') return null
   const AC = window.AudioContext || (window as any).webkitAudioContext
   if (!AC) return null
@@ -128,14 +130,14 @@ function ensureAudio() {
     master = ctx.createGain()
     master.gain.value = musicState.vol
 
-    // Warm atmospheric echo bus
-    delayNode = ctx.createDelay(1.0)
-    delayNode.delayTime.value = 0.38
+    // Atmospheric warm reverb/echo delay bus
+    delayNode = ctx.createDelay(1.2)
+    delayNode.delayTime.value = 0.42
     const fb = ctx.createGain()
-    fb.gain.value = 0.32
+    fb.gain.value = 0.38
     const filter = ctx.createBiquadFilter()
     filter.type = 'lowpass'
-    filter.frequency.value = 1800
+    filter.frequency.value = 2400
     delayNode.connect(filter)
     filter.connect(fb)
     fb.connect(delayNode)
@@ -143,49 +145,132 @@ function ensureAudio() {
 
     master.connect(ctx.destination)
   }
-  if (ctx.state === 'suspended') {
-    ctx.resume().catch(() => {})
-  }
   return ctx
 }
 
-function playNote(freq: number, dur: number, gainPeak: number, wave: OscillatorType, attack = 0.04) {
+export async function resumeAudio(): Promise<AudioContext | null> {
+  const c = ensureAudio()
+  if (c && c.state === 'suspended') {
+    try {
+      await c.resume()
+    } catch {}
+  }
+  return c
+}
+
+// Global user interaction unlock
+if (typeof window !== 'undefined') {
+  const unlock = () => {
+    resumeAudio()
+  }
+  window.addEventListener('pointerdown', unlock, { passive: true })
+  window.addEventListener('keydown', unlock, { passive: true })
+}
+
+/**
+ * Procedurally generates a seamless 10-second stereo ambient bed buffer
+ * containing rich multi-layered chords, gentle binaural panning, and warmth.
+ */
+function getTrackLoopBuffer(c: AudioContext, track: TrackMeta): AudioBuffer {
+  if (bufferCache[track.id]) return bufferCache[track.id]
+  const sampleRate = c.sampleRate || 44100
+  const duration = 10.0 // 10 seconds seamless loop
+  const numFrames = Math.floor(sampleRate * duration)
+  const buffer = c.createBuffer(2, numFrames, sampleRate)
+  const left = buffer.getChannelData(0)
+  const right = buffer.getChannelData(1)
+
+  const chords = track.chords
+  const chordDur = duration / chords.length
+
+  for (let i = 0; i < numFrames; i++) {
+    const t = i / sampleRate
+    const chordIdx = Math.floor(t / chordDur) % chords.length
+    const currentChord = chords[chordIdx]
+    const nextChord = chords[(chordIdx + 1) % chords.length]
+
+    // Smooth crossfade during the final 35% of each chord segment
+    const localT = (t % chordDur) / chordDur
+    const blend = localT > 0.65 ? (localT - 0.65) / 0.35 : 0
+    const fadeNext = Math.sin(blend * Math.PI * 0.5)
+    const fadeCurr = Math.cos(blend * Math.PI * 0.5)
+
+    let sumL = 0
+    let sumR = 0
+
+    const accumulateChord = (chord: number[], weight: number) => {
+      if (weight <= 0.001) return
+      for (let fIdx = 0; fIdx < chord.length; fIdx++) {
+        const freq = chord[fIdx]
+        const pan = fIdx % 2 === 0 ? 0.35 : -0.35
+        const detuneL = 1.0 - 0.0014 * fIdx
+        const detuneR = 1.0 + 0.0014 * fIdx
+
+        const s1L = Math.sin(2 * Math.PI * (freq * detuneL) * t)
+        const s1R = Math.sin(2 * Math.PI * (freq * detuneR) * t)
+        const s2L = Math.sin(2 * Math.PI * (freq * 0.5) * t) * 0.38
+        const s2R = Math.sin(2 * Math.PI * (freq * 0.5) * t) * 0.38
+
+        const noteSampleL = (s1L + s2L) * 0.042 * weight
+        const noteSampleR = (s1R + s2R) * 0.042 * weight
+
+        sumL += noteSampleL * (1 - pan)
+        sumR += noteSampleR * (1 + pan)
+      }
+    }
+
+    accumulateChord(currentChord, fadeCurr)
+    accumulateChord(nextChord, fadeNext)
+
+    // Gentle global loop windowing for seamless boundary loop wrap
+    const loopEnvelope = Math.sin((i / numFrames) * Math.PI)
+    const env = 0.7 + 0.3 * loopEnvelope
+    left[i] = sumL * env
+    right[i] = sumR * env
+  }
+
+  bufferCache[track.id] = buffer
+  return buffer
+}
+
+function playNote(freq: number, dur: number, gainPeak: number, wave: OscillatorType, attack = 0.05) {
   const c = ensureAudio()
   if (!c || !master) return
-  const now = c.currentTime
+  const now = c.currentTime + 0.01
   const osc = c.createOscillator()
-  const sub = c.createOscillator()
+  const osc2 = c.createOscillator()
   const g = c.createGain()
   const lp = c.createBiquadFilter()
 
   osc.type = wave
   osc.frequency.setValueAtTime(freq, now)
-  sub.type = 'sine'
-  sub.frequency.setValueAtTime(freq * 1.002, now)
+
+  osc2.type = 'triangle'
+  osc2.frequency.setValueAtTime(freq * 1.003, now)
 
   lp.type = 'lowpass'
-  lp.frequency.setValueAtTime(2200, now)
-  lp.frequency.exponentialRampToValueAtTime(650, now + dur)
+  lp.frequency.setValueAtTime(2600, now)
+  lp.frequency.exponentialRampToValueAtTime(700, now + dur)
 
   g.gain.setValueAtTime(0.0001, now)
   g.gain.linearRampToValueAtTime(gainPeak, now + attack)
   g.gain.exponentialRampToValueAtTime(0.0001, now + dur)
 
   osc.connect(lp)
-  sub.connect(lp)
+  osc2.connect(lp)
   lp.connect(g)
   g.connect(master)
   if (delayNode) g.connect(delayNode)
 
   osc.start(now)
-  sub.start(now)
-  osc.stop(now + dur + 0.05)
-  sub.stop(now + dur + 0.05)
+  osc2.start(now)
+  osc.stop(now + dur + 0.08)
+  osc2.stop(now + dur + 0.08)
 }
 
 function playPadChord(freqs: number[], dur: number) {
   freqs.forEach((f, idx) => {
-    playNote(f, dur, idx === 0 ? 0.065 : 0.036, 'sine', 0.9)
+    playNote(f, dur, idx === 0 ? 0.16 : 0.09, 'sine', 0.8)
   })
 }
 
@@ -194,28 +279,59 @@ let stepCount = 0
 function scheduleLoop(track: TrackMeta) {
   if (stepTimer) window.clearInterval(stepTimer)
   stepCount = 0
+
+  const c = ensureAudio()
+  if (c && master) {
+    try {
+      // Stop previous ambient loop buffer if playing
+      if (bufferSource) {
+        try {
+          bufferSource.stop()
+          bufferSource.disconnect()
+        } catch {}
+        bufferSource = null
+      }
+      // Start continuous ambient bed
+      const buf = getTrackLoopBuffer(c, track)
+      bufferSource = c.createBufferSource()
+      bufferSource.buffer = buf
+      bufferSource.loop = true
+
+      const bedGain = c.createGain()
+      bedGain.gain.setValueAtTime(0.85, c.currentTime)
+      bufferSource.connect(bedGain)
+      bedGain.connect(master)
+      bufferSource.start(0)
+    } catch {}
+  }
+
   const tick = () => {
     if (!musicState.playing || musicState.mode !== 'synth') return
     const t = TRACKS.find(x => x.id === musicState.trackId) || track
+
     if (stepCount % 4 === 0) {
       const chordIdx = Math.floor(stepCount / 4) % t.chords.length
-      playPadChord(t.chords[chordIdx], (t.tempoMs * 4.2) / 1000)
+      playPadChord(t.chords[chordIdx], (t.tempoMs * 3.8) / 1000)
     }
-    // Gentle melodic plucks on ~75% of beats for organic breathing room
-    if (stepCount % 4 === 0 || Math.random() < 0.72) {
+
+    // Melodic harp & bell notes
+    if (stepCount % 4 === 0 || Math.random() < 0.75) {
       const note = t.scale[(stepCount * 3 + Math.floor(Math.random() * 3)) % t.scale.length]
-      playNote(note, 2.2, 0.075, t.wave, 0.03)
+      playNote(note, 2.4, 0.22, t.wave, 0.04)
     }
-    if (stepCount % 4 === 2 && Math.random() < 0.55) {
+
+    // High celestial bell shimmer
+    if (stepCount % 4 === 2 && Math.random() < 0.6) {
       const shimmer = t.scale[Math.floor(Math.random() * t.scale.length)] * 2
       setTimeout(() => {
         if (musicState.playing && musicState.mode === 'synth') {
-          playNote(shimmer, 1.5, 0.028, 'sine', 0.02)
+          playNote(shimmer, 1.8, 0.12, 'sine', 0.03)
         }
-      }, t.tempoMs * 0.48)
+      }, t.tempoMs * 0.45)
     }
     stepCount++
   }
+
   tick()
   stepTimer = window.setInterval(tick, track.tempoMs)
 }
@@ -227,7 +343,7 @@ export function stopRadio() {
   }
 }
 
-export function playSynth(trackId?: TrackId) {
+export async function playSynth(trackId?: TrackId) {
   stopRadio()
   if (trackId) musicState.trackId = trackId
   const tr = TRACKS.find(t => t.id === musicState.trackId) || TRACKS[0]
@@ -236,7 +352,8 @@ export function playSynth(trackId?: TrackId) {
   musicState.open = true
   musicState.error = ''
   musicState.playing = true
-  ensureAudio()
+
+  await resumeAudio()
   scheduleLoop(tr)
   notifyMusic()
 }
@@ -245,6 +362,13 @@ export function playRadio(name: string, url: string) {
   if (stepTimer) {
     window.clearInterval(stepTimer)
     stepTimer = null
+  }
+  if (bufferSource) {
+    try {
+      bufferSource.stop()
+      bufferSource.disconnect()
+    } catch {}
+    bufferSource = null
   }
   if (typeof Audio === 'undefined') return
   extAudio = extAudio || new Audio()
@@ -271,10 +395,13 @@ export function toggleMusic(trackId?: TrackId) {
   if (musicState.playing && (!trackId || trackId === musicState.trackId)) {
     pauseMusic()
   } else if (musicState.mode === 'radio' && extAudio?.src && !trackId) {
-    extAudio.play().then(() => {
-      musicState.playing = true
-      notifyMusic()
-    }).catch(() => playSynth(musicState.trackId))
+    extAudio
+      .play()
+      .then(() => {
+        musicState.playing = true
+        notifyMusic()
+      })
+      .catch(() => playSynth(musicState.trackId))
   } else {
     playSynth(trackId || musicState.trackId)
   }
@@ -285,6 +412,13 @@ export function pauseMusic() {
   if (stepTimer) {
     window.clearInterval(stepTimer)
     stepTimer = null
+  }
+  if (bufferSource) {
+    try {
+      bufferSource.stop()
+      bufferSource.disconnect()
+    } catch {}
+    bufferSource = null
   }
   if (extAudio) extAudio.pause()
   notifyMusic()

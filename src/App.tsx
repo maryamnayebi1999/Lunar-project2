@@ -355,7 +355,7 @@ export default function App() {
             <GlassHome zones={ZONES} sections={SECTIONS} lang={lang} onOpen={(z: any, tab: string, e: any) => open(z, tab, e)} />
             <div className="widgets">
               {st.widgets
-                .filter((w: any) => w.on)
+                .filter((w: any) => w.on && !['waterCup', 'sleepArc', 'balance', 'yearBoard'].includes(w.id))
                 .map((w: any) => (
                   <div
                     key={w.id}

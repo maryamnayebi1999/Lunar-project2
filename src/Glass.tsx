@@ -8,6 +8,13 @@ import { Quests } from './Quests'
 import { upcoming, evLabel } from './Events'
 import { smartBriefing } from './smart'
 import { ART, ZONE_ART } from './assets/art'
+import {
+  LandscapeBanner,
+  WaterGlassWidget,
+  SleepArcWidget,
+  LifeBalanceWidget,
+  YearBoardWidget,
+} from './AestheticWidgets'
 
 export function GlassHome({
   zones,
@@ -68,9 +75,67 @@ export function GlassHome({
   const memKey = memories.length ? memories[Math.floor(Date.now() / 864e5) % memories.length] : ''
   const nextEvs = upcoming(s, 3, 30)
 
+  const handleOpenZone = (zoneId: string, tabId: string) => {
+    const z = zones.find(zone => zone.id === zoneId) || zoneOf(tabId) || zones[0]
+    onOpen(z, tabId, {} as any)
+  }
+  const handleOpenSection = (sectionId: string) => {
+    const z = zoneOf(sectionId) || zones[0]
+    onOpen(z, sectionId, {} as any)
+  }
+
   return (
     <div className="ghome" onPointerMove={glare} onPointerDown={glare}>
-      {/* Desktop Left/Main Column */}
+      {/* Top Landscape Panorama Banner from Reference Video */}
+      <LandscapeBanner onOpenZone={handleOpenZone} />
+
+      {/* Desktop Left Column: Aesthetic Health & Vision Showcase */}
+      <div className="gcol">
+        {/* Aesthetic Interactive Lifestyle & Health Widgets */}
+        <div className="aesthetic-widget-grid">
+          <WaterGlassWidget />
+          <SleepArcWidget />
+        </div>
+
+        <LifeBalanceWidget onOpenArea={(area) => handleOpenSection(area === 'mind' ? 'journal' : area === 'body' ? 'health' : 'career')} />
+
+        <YearBoardWidget onOpenSection={handleOpenSection} />
+
+        {/* Smart Briefing Insights */}
+        {brief.insights.length > 0 && (
+          <div className="glass brief-card" style={{ ['--i' as any]: 1 }}>
+            <div className="row between" style={{ marginBottom: 6 }}>
+              <b className="card-kicker">خلاصهٔ هوشمند امروز</b>
+              <small className="num">اوج تمرکز: حدود ساعت {fa(brief.peakHour)}</small>
+            </div>
+            <div className="brief-list">
+              {brief.insights.map((ins, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  className={`brief-row ${ins.tone || 'info'}`}
+                  onClick={e => onOpen(zoneOf(ins.section), ins.section, e)}
+                >
+                  <span className="grow">{ins.text}</span>
+                  <span aria-hidden="true" className="brief-arr">←</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <div className="glass panel-pad" style={{ ['--i' as any]: 9 }}>
+          <b className="card-kicker" style={{ display: 'block', marginBottom: 6 }}>ماموریت‌های امروز</b>
+          <Quests />
+        </div>
+
+        <div className="glass panel-pad" style={{ ['--i' as any]: 10 }}>
+          <b className="card-kicker" style={{ display: 'block', marginBottom: 6 }}>فعالیت ۳۵ روز اخیر</b>
+          <Heat />
+        </div>
+      </div>
+
+      {/* Desktop Right Column: Clock, Actions, Study Zones & Rooms */}
       <div className="gcol">
         <div className="glass hero2 hero-art neon" style={{ ['--i' as any]: 0 }}>
           <img
@@ -122,29 +187,6 @@ export function GlassHome({
             <MoonOrb phase={moonPhase(now)} size={102} />
           </div>
         </div>
-
-        {/* Smart Briefing Insights */}
-        {brief.insights.length > 0 && (
-          <div className="glass brief-card" style={{ ['--i' as any]: 1 }}>
-            <div className="row between" style={{ marginBottom: 6 }}>
-              <b className="card-kicker">خلاصهٔ هوشمند امروز</b>
-              <small className="num">اوج تمرکز: حدود ساعت {fa(brief.peakHour)}</small>
-            </div>
-            <div className="brief-list">
-              {brief.insights.map((ins, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  className={`brief-row ${ins.tone || 'info'}`}
-                  onClick={e => onOpen(zoneOf(ins.section), ins.section, e)}
-                >
-                  <span className="grow">{ins.text}</span>
-                  <span aria-hidden="true" className="brief-arr">←</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
 
         <div className="stats">
           <button
@@ -291,19 +333,6 @@ export function GlassHome({
           </div>
         </div>
 
-        <div className="glass panel-pad" style={{ ['--i' as any]: 9 }}>
-          <b className="card-kicker" style={{ display: 'block', marginBottom: 6 }}>ماموریت‌های امروز</b>
-          <Quests />
-        </div>
-
-        <div className="glass panel-pad" style={{ ['--i' as any]: 10 }}>
-          <b className="card-kicker" style={{ display: 'block', marginBottom: 6 }}>فعالیت ۳۵ روز اخیر</b>
-          <Heat />
-        </div>
-      </div>
-
-      {/* Desktop Right/Navigation Column */}
-      <div className="gcol">
         {memKey && (
           <div className="glass panel-pad mem-card" style={{ ['--i' as any]: 2 }}>
             <small className="gold">از خاطرات تو · {fmtJ(memKey)}</small>

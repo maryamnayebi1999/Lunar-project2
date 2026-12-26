@@ -1185,6 +1185,10 @@ export function Settings() {
     weather: 'آب‌وهوا',
     today: 'کارهای امروز',
     water: 'آب',
+    waterCup: 'لیوان شیشه‌ای آب',
+    sleepArc: 'کمان خواب و ماه',
+    balance: 'حلقه‌های تعادل زندگی',
+    yearBoard: 'بورد اهداف سال',
     mood: 'حال امروز',
     focus: 'تمرکز',
     habits: 'عادت‌ها',
@@ -1346,6 +1350,26 @@ export function Settings() {
         <small>
           تحلیل‌های هوشمند در همهٔ بخش‌ها (چیدمان روز، خرد کردن کارها، بازتاب ژورنال، تحلیل هزینه، پیشنهاد کتاب و غذا و دستیار ماه) به‌صورت خودکار و امن از طریق سرور برنامه متصل هستند. اطلاعات شخصی‌ات همچنان روی همین دستگاه ذخیره می‌شود.
         </small>
+      </Card>
+
+      <Card title="نسخهٔ آنلاین و استقرار GitHub Pages">
+        <small>
+          آدرس دائمی وبگاه شما روی گیت‌هاب پس از هر تغییر به‌صورت خودکار توسط GitHub Actions بیلد و منتشر می‌شود:
+        </small>
+        <div className="row" style={{ marginTop: 8, alignItems: 'center', gap: 10 }}>
+          <a
+            href="https://maryamnayebi1999.github.io/Lunar-project2/"
+            target="_blank"
+            rel="noreferrer"
+            className="btn sm"
+            style={{ textDecoration: 'none' }}
+          >
+            🌐 مشاهده سایت گیت‌هاب
+          </a>
+          <span className="num" style={{ fontSize: 12, opacity: 0.85, direction: 'ltr', wordBreak: 'break-all' }}>
+            maryamnayebi1999.github.io/Lunar-project2/
+          </span>
+        </div>
       </Card>
 
       <Card title="قفل برنامه">
