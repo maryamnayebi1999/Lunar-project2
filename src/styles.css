@@ -4,7 +4,7 @@
   --glass:rgba(255,255,255,.085);--glass2:rgba(255,255,255,.04);
   --line:rgba(255,255,255,.16);--ac:#b894ff;--ac2:#ff9ad5;--gold:#ffd978;
   --shadow:0 12px 38px rgba(18,6,56,.46);
-  --ease:cubic-bezier(.16,1,.3,1);
+  --ease:cubic-bezier(.22,1,.36,1);
 }
 [data-theme=rose]{--bg1:#240826;--bg2:#4f1642;--ac:#ff8fc8;--ac2:#ffc2a0}
 [data-theme=midnight]{--bg1:#050b22;--bg2:#0e214a;--ac:#7fb2ff;--ac2:#b9a6ff}
@@ -937,97 +937,306 @@ select.inp option{color:#111;background:#fff}
 }
 
 /* ========================================================
-   Aesthetic Life OS Upgrades (Inspired by Video & Dark Academia)
+   Aesthetic Life OS — Living Animated Scenes & Natural Motion
    ======================================================== */
 
 .landscape-hero{
   grid-column:1 / -1;
-  position:relative;border-radius:24px;overflow:hidden;
-  border:1px solid var(--line);box-shadow:var(--shadow);
-  margin-bottom:14px;min-height:220px;
+  position:relative;border-radius:26px;overflow:hidden;
+  border:1px solid rgba(255,255,255,.18);
+  box-shadow:0 20px 54px rgba(10,4,34,.55),inset 0 1px 0 rgba(255,255,255,.28);
+  margin-bottom:6px;min-height:278px;
+  display:flex;flex-direction:column;
+  animation:rise .7s var(--ease) both;
 }
-.landscape-canvas{position:absolute;inset:0;pointer-events:none}
+.landscape-hero.all-lit{
+  box-shadow:0 20px 60px rgba(255,217,120,.26),0 14px 44px rgba(10,4,34,.5),inset 0 1px 0 rgba(255,244,200,.45);
+}
+.landscape-canvas{position:absolute;inset:0;pointer-events:none;overflow:hidden}
 .landscape-svg{width:100%;height:100%;display:block}
-.landscape-content{position:relative;z-index:2;padding:18px 20px 14px;backdrop-filter:blur(2px)}
+.landscape-content{
+  position:relative;z-index:2;flex:1;
+  display:flex;flex-direction:column;justify-content:space-between;
+  padding:20px 22px 12px;
+  background:linear-gradient(180deg,rgba(14,8,38,.36) 0%,rgba(14,8,38,0) 42%,rgba(10,6,28,.18) 100%);
+}
 .editorial-greeting{
-  font-family:"Vazirmatn",Georgia,serif;font-size:24px;font-weight:800;
-  margin:0;color:#fff;text-shadow:0 2px 16px rgba(0,0,0,.65);
+  font-family:"Vazirmatn",Georgia,serif;font-size:25px;font-weight:800;
+  margin:0;color:#fff;letter-spacing:-.01em;
+  text-shadow:0 2px 18px rgba(12,6,34,.68),0 1px 3px rgba(0,0,0,.45);
 }
-@media(min-width:640px){.editorial-greeting{font-size:28px}}
+@media(min-width:640px){.editorial-greeting{font-size:31px}}
 .landscape-subtitle{
-  display:inline-block;font-size:12.5px;color:#f8f3ff;margin:6px 0 10px;
-  padding:4px 12px;border-radius:99px;background:rgba(16,8,44,.52);backdrop-filter:blur(8px);
-  border:1px solid rgba(255,255,255,.12);text-shadow:0 1px 6px rgba(0,0,0,.55);
+  display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;
+  font-size:12.5px;color:#fbf7ff;margin:6px 0 0;
+  padding:4px 12px;border-radius:99px;
+  background:rgba(16,8,44,.42);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  border:1px solid rgba(255,255,255,.16);text-shadow:0 1px 6px rgba(0,0,0,.45);
 }
-.bloom-count{color:#ffd978;text-shadow:0 0 12px rgba(255,217,120,.7)}
+.bloom-count{color:#ffe08a;text-shadow:0 0 12px rgba(255,217,120,.65)}
 .landscape-topbar{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
 .landscape-badges{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
 .l-badge{
-  display:inline-flex;align-items:center;gap:4px;
+  display:inline-flex;align-items:center;gap:5px;
   padding:5px 12px;border-radius:99px;font-size:12px;color:#fff;
-  background:rgba(18,10,48,.72);border:1px solid rgba(255,255,255,.2);
-  backdrop-filter:blur(14px);box-shadow:0 4px 14px rgba(0,0,0,.3);
+  background:rgba(16,10,44,.52);border:1px solid rgba(255,255,255,.22);
+  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  box-shadow:0 6px 18px rgba(0,0,0,.28);
+  transition:transform .24s var(--ease),background .24s var(--ease),box-shadow .24s var(--ease);
 }
-.l-badge.music-badge{cursor:pointer;transition:all .2s var(--ease)}
-.l-badge.music-badge:hover{transform:translateY(-1px);background:rgba(30,16,74,.85)}
-.l-badge.music-badge.active{border-color:#ffd978;box-shadow:0 0 14px rgba(255,217,120,.5)}
-.playing-eq{display:inline-flex;align-items:flex-end;gap:2.5px;height:12px;margin-left:4px}
-.playing-eq i{width:2.5px;background:#ffd978;border-radius:2px;animation:eq-bounce .8s ease-in-out infinite alternate}
-.playing-eq i:nth-child(2){animation-delay:.25s}
-.playing-eq i:nth-child(3){animation-delay:.5s}
+.l-badge.music-badge{cursor:pointer}
+.l-badge.music-badge:hover{transform:translateY(-2px);background:rgba(28,16,68,.78)}
+.l-badge.music-badge.active{border-color:#ffd978;box-shadow:0 0 18px rgba(255,217,120,.48)}
+.playing-eq{display:inline-flex;align-items:flex-end;gap:2.5px;height:12px;margin-left:3px}
+.playing-eq i{width:2.5px;background:#ffd978;border-radius:2px;animation:eq-bounce .75s ease-in-out infinite alternate}
+.playing-eq i:nth-child(2){animation-delay:.22s}
+.playing-eq i:nth-child(3){animation-delay:.44s}
 @keyframes eq-bounce{0%{height:3px}100%{height:12px}}
 .theme-switcher{
-  display:flex;gap:3px;background:rgba(18,10,48,.72);border:1px solid rgba(255,255,255,.2);
-  border-radius:99px;padding:2px 4px;backdrop-filter:blur(14px);
+  display:flex;gap:3px;background:rgba(16,10,44,.52);border:1px solid rgba(255,255,255,.22);
+  border-radius:99px;padding:3px 4px;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
 }
 .t-btn{
   min-height:unset;height:28px;width:28px;border-radius:50%;border:0;
-  display:grid;place-items:center;font-size:14px;opacity:.65;transition:all .2s;
+  display:grid;place-items:center;font-size:14px;opacity:.62;
+  transition:transform .25s var(--ease),opacity .25s var(--ease),background .25s var(--ease);
 }
-.t-btn.on{opacity:1;background:rgba(255,255,255,.24);transform:scale(1.1)}
+.t-btn:hover{opacity:.95;transform:scale(1.08)}
+.t-btn.on{opacity:1;background:rgba(255,255,255,.26);transform:scale(1.12);box-shadow:0 0 12px rgba(255,255,255,.28)}
 
-.garland-bar{position:relative;margin-top:6px;padding-top:12px}
-.garland-line{
-  position:absolute;top:10px;left:8px;right:8px;height:2px;
-  background:linear-gradient(90deg,transparent,rgba(255,255,255,.4),transparent);
-}
-.garland-items{display:flex;justify-content:space-between;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
-.garland-bulb{
-  display:flex;flex-direction:column;align-items:center;min-height:unset;
-  background:none;border:0;cursor:pointer;padding:0 3px;transition:transform .2s;flex:none;
-}
-.garland-bulb:hover{transform:translateY(-3px) scale(1.08)}
-.bulb-wire{width:1px;height:8px;background:rgba(255,255,255,.45);margin-bottom:2px}
-.bulb-core{
-  width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:13px;
-  background:rgba(18,10,48,.75);border:1.5px solid rgba(255,255,255,.24);
-  box-shadow:0 2px 8px rgba(0,0,0,.35);transition:all .3s var(--ease);
-}
-.garland-bulb.on .bulb-core{
-  background:rgba(255,217,120,.3);border-color:#ffd978;
-  box-shadow:0 0 16px rgba(255,217,120,.8);transform:scale(1.14);
-}
-.bulb-tip{font-size:10px;color:rgba(255,255,255,.9);max-width:64px;margin-top:3px;text-shadow:0 1px 4px #000}
+/* Living Ambient Scene Animations */
+@keyframes cloud-drift{0%{transform:translateX(-30px)}100%{transform:translateX(90px)}}
+.l-cloud{will-change:transform;animation:cloud-drift 28s ease-in-out infinite alternate}
+.l-cloud.c-med{animation-duration:34s;animation-delay:-10s;animation-direction:alternate-reverse}
+.l-cloud.c-fast{animation-duration:22s;animation-delay:-5s}
 
-/* Realistic Water Glass Widget */
+@keyframes bird-glide{
+  0%{transform:translate(0,0) scale(1)}
+  50%{transform:translate(-56px,-12px) scale(.94)}
+  100%{transform:translate(-112px,2px) scale(.88)}
+}
+.l-bird-flight{will-change:transform;animation:bird-glide 16s ease-in-out infinite alternate}
+
+@keyframes balloon-drift{
+  0%,100%{transform:translate(0,0) rotate(-1.5deg)}
+  33%{transform:translate(16px,-12px) rotate(1.4deg)}
+  66%{transform:translate(-10px,-6px) rotate(-.8deg)}
+}
+.l-balloon-drift{transform-box:fill-box;transform-origin:center;animation:balloon-drift 11s ease-in-out infinite}
+
+@keyframes smoke-rise{
+  0%{transform:translate(0,0) scale(.75);opacity:0}
+  25%{opacity:.48}
+  100%{transform:translate(12px,-34px) scale(1.65);opacity:0}
+}
+.l-smoke{transform-box:fill-box;transform-origin:center;animation:smoke-rise 4.8s ease-out infinite}
+.l-smoke.s2{animation-delay:1.6s}
+.l-smoke.s3{animation-delay:3.2s}
+
+@keyframes candle-glow{
+  0%,100%{opacity:.82}
+  50%{opacity:1}
+}
+.l-candle{animation:candle-glow 2.4s ease-in-out infinite alternate}
+
+@keyframes shimmer-water{
+  0%,100%{transform:scaleX(.95);opacity:.78}
+  50%{transform:scaleX(1.06);opacity:1}
+}
+.l-water-shimmer{transform-box:fill-box;transform-origin:center;animation:shimmer-water 3.8s ease-in-out infinite}
+
+@keyframes scene-halo{
+  0%,100%{transform:scale(.94);opacity:.76}
+  50%{transform:scale(1.08);opacity:1}
+}
+.l-halo-pulse{transform-box:fill-box;transform-origin:center;animation:scene-halo 4.2s ease-in-out infinite}
+
+@keyframes star-twinkle{
+  0%,100%{opacity:.32;transform:scale(.82)}
+  50%{opacity:1;transform:scale(1.18)}
+}
+.l-twinkle{transform-box:fill-box;transform-origin:center;animation:star-twinkle 3s ease-in-out infinite}
+
+@keyframes star-topper{
+  0%,100%{transform:scale(1) rotate(0deg);filter:drop-shadow(0 0 6px rgba(255,232,120,.8))}
+  50%{transform:scale(1.14) rotate(8deg);filter:drop-shadow(0 0 14px rgba(255,244,170,1))}
+}
+.l-star-pulse{transform-box:fill-box;transform-origin:center;animation:star-topper 3.6s ease-in-out infinite}
+
+@keyframes nebula-sway{
+  0%,100%{transform:translate(0,0) scale(1)}
+  50%{transform:translate(26px,-10px) scale(1.06)}
+}
+.l-nebula-sway{transform-box:fill-box;transform-origin:center;animation:nebula-sway 14s ease-in-out infinite}
+.l-nebula-sway.alt{animation-duration:18s;animation-direction:reverse}
+
+@keyframes shoot-star{
+  0%{transform:translate(0,0);opacity:0}
+  4%{opacity:1}
+  14%{transform:translate(-260px,120px);opacity:0}
+  100%{transform:translate(-260px,120px);opacity:0}
+}
+.l-shooting-star{opacity:0;animation:shoot-star 9s ease-out infinite}
+.l-shooting-star.s-two{animation-delay:4.6s;animation-duration:11s}
+
+/* Parallax Falling Snowflakes (Village) */
+.snow-layer,.motes-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.snowflake{
+  position:absolute;top:-12px;border-radius:50%;
+  background:radial-gradient(circle at 35% 35%,#fff,rgba(220,238,255,.78));
+  box-shadow:0 0 6px rgba(255,255,255,.55);
+  will-change:transform;animation:snow-fall linear infinite;
+}
+@keyframes snow-fall{
+  0%{transform:translate3d(0,-16px,0)}
+  50%{transform:translate3d(var(--sway,14px),145px,0)}
+  100%{transform:translate3d(0,320px,0)}
+}
+
+/* Rising Fireflies & Pollen Motes (Bloom & Galaxy) */
+.firefly-mote{
+  position:absolute;border-radius:50%;
+  background:#fff4c2;box-shadow:0 0 10px #ffd978,0 0 18px rgba(255,158,196,.7);
+  opacity:0;will-change:transform,opacity;
+  animation:firefly-float ease-in-out infinite;
+}
+@keyframes firefly-float{
+  0%{transform:translate3d(0,8px,0) scale(.6);opacity:0}
+  28%{opacity:.9}
+  70%{opacity:.55}
+  100%{transform:translate3d(16px,-68px,0) scale(1.1);opacity:0}
+}
+
+/* Interactive Living Garden (Bloom Theme Flowers) */
+.scene-garden{
+  position:relative;z-index:3;
+  display:flex;align-items:flex-end;justify-content:space-around;gap:6px;
+  min-height:112px;margin-top:26px;padding:0 10px 4px;
+  overflow-x:auto;scrollbar-width:none;
+}
+.flower-btn{
+  position:relative;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  background:none;border:0;min-height:unset;padding:0 4px 2px;flex:none;
+  transform-origin:bottom center;
+  animation:breeze-sway var(--sway-dur,4s) ease-in-out var(--sway-del,0s) infinite alternate;
+  transition:filter .3s var(--ease);
+}
+.flower-btn:hover{filter:drop-shadow(0 0 14px var(--glow,rgba(255,217,120,.8)))}
+.flower-svg{width:54px;overflow:visible;display:block;transition:transform .4s var(--ease)}
+.flower-btn:hover .flower-svg{transform:scale(1.1)}
+.flower-head-bloom{transform-box:fill-box;transform-origin:center;transition:transform .45s var(--ease)}
+.flower-btn.pop .flower-head-bloom{animation:bloom-pop .65s cubic-bezier(.18,1.5,.32,1) both}
+.flower-btn.pop .flower-head-bud{animation:bloom-pop .45s var(--ease) both}
+@keyframes breeze-sway{
+  0%{transform:rotate(-3.5deg)}
+  100%{transform:rotate(3.5deg)}
+}
+@keyframes bloom-pop{
+  0%{transform:scale(.4) rotate(-18deg);opacity:.5}
+  65%{transform:scale(1.22) rotate(6deg);opacity:1}
+  100%{transform:scale(1) rotate(0deg);opacity:1}
+}
+.scene-label{
+  display:block;max-width:74px;margin-top:-2px;
+  font-size:10.5px;font-weight:600;color:rgba(255,255,255,.92);
+  background:rgba(14,10,36,.48);padding:1px 7px;border-radius:99px;
+  backdrop-filter:blur(6px);text-shadow:0 1px 4px rgba(0,0,0,.6);
+  pointer-events:none;
+}
+
+/* Curved Draped Catenary Fairy String & Swinging Glass Ornaments (Village & Galaxy) */
+.scene-catenary{
+  position:relative;z-index:3;
+  height:142px;margin:2px -22px 0;
+}
+.catenary-wire-svg{position:absolute;top:0;left:0;width:100%;height:108px;pointer-events:none}
+.catenary-ornaments{position:absolute;inset:0}
+.ornament-btn{
+  position:absolute;transform:translateX(-50%);
+  display:flex;flex-direction:column;align-items:center;
+  min-height:unset;padding:0;border:0;background:none;
+  transform-origin:top center;
+  animation:pendulum-sway var(--sway-dur,4s) ease-in-out var(--sway-del,0s) infinite alternate;
+  transition:filter .3s var(--ease);
+}
+.ornament-btn:hover{z-index:8;filter:drop-shadow(0 0 16px var(--glow,rgba(255,217,120,.85)))}
+.ornament-btn.swing-kick{animation:pendulum-kick .75s ease-out both}
+.orn-thread{width:1.4px;background:rgba(255,250,235,.65);display:block;margin-bottom:-2px}
+.orn-svg{width:40px;height:44px;overflow:visible;display:block;transition:transform .3s var(--ease)}
+.ornament-btn:hover .orn-svg{transform:scale(1.14)}
+.orn-lbl{margin-top:2px;font-size:10px;max-width:68px}
+@keyframes pendulum-sway{
+  0%{transform:translateX(-50%) rotate(-4.5deg)}
+  100%{transform:translateX(-50%) rotate(4.5deg)}
+}
+@keyframes pendulum-kick{
+  0%{transform:translateX(-50%) rotate(0deg)}
+  20%{transform:translateX(-50%) rotate(14deg)}
+  45%{transform:translateX(-50%) rotate(-10deg)}
+  70%{transform:translateX(-50%) rotate(6deg)}
+  100%{transform:translateX(-50%) rotate(0deg)}
+}
+
+/* Quiet Floating Hover Caption — clear of flowers/ornaments */
+.scene-hover-caption{
+  position:absolute;top:86px;left:50%;transform:translateX(-50%);z-index:12;
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  padding:4px 12px;border-radius:99px;font-size:12px;color:#fff;
+  background:rgba(14,8,38,.78);border:1px solid rgba(255,255,255,.24);
+  backdrop-filter:blur(12px);pointer-events:none;
+  animation:fade .18s var(--ease) both;
+}
+
+@media(max-width:640px){
+  .landscape-hero{min-height:270px}
+  .landscape-content{padding:16px 14px 10px}
+  .scene-catenary{margin:2px -14px 0;height:134px}
+  .orn-svg{width:32px;height:36px}
+  .orn-lbl{display:none}
+  .flower-svg{width:44px}
+  .scene-label{font-size:9.5px;max-width:56px}
+  .scene-garden{justify-content:flex-start;gap:4px;padding:0 4px 2px}
+}
+
+/* Realistic Water Glass Widget with Animated Pouring Carafe */
 .water-glass-card{padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between}
 .water-pct{font-size:16px;font-weight:800;color:#38bdf8}
-.water-visual-wrap{display:flex;justify-content:center;align-items:center;flex:1;padding:12px 0 16px}
+.water-visual-wrap{
+  position:relative;display:flex;justify-content:center;align-items:center;flex:1;padding:18px 0 16px;
+}
+.water-carafe{
+  position:absolute;top:-6px;left:calc(50% + 14px);width:64px;height:56px;
+  opacity:0;transform:translate(20px,-8px) rotate(12deg);transform-origin:15% 28%;
+  pointer-events:none;z-index:8;
+  filter:drop-shadow(0 6px 14px rgba(2,132,199,.38));
+  transition:opacity .28s var(--ease),transform .44s var(--ease);
+}
+.water-visual-wrap.is-pouring .water-carafe{
+  opacity:1;transform:translate(-14px,6px) rotate(-48deg);
+}
+.pour-stream{
+  position:absolute;top:24px;left:calc(50% - 3px);width:6px;height:0;border-radius:4px;
+  background:linear-gradient(180deg,rgba(240,249,255,.98),rgba(56,189,248,.92));
+  box-shadow:0 0 12px rgba(125,211,252,.85);
+  opacity:0;pointer-events:none;z-index:4;
+  transition:height .24s ease-out,opacity .18s ease-out;
+}
+.water-visual-wrap.is-pouring .pour-stream{height:126px;opacity:1}
 .glass-tumbler{
-  width:104px;height:136px;border:2.5px solid rgba(255,255,255,.42);border-top:1.5px solid rgba(255,255,255,.7);
+  width:104px;height:136px;border:2.5px solid rgba(255,255,255,.42);border-top:1.5px solid rgba(255,255,255,.72);
   border-radius:6px 6px 26px 26px;position:relative;overflow:hidden;
-  background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.02));
-  box-shadow:inset 0 0 18px rgba(255,255,255,.16),0 12px 28px rgba(2,132,199,.3);
+  background:linear-gradient(135deg,rgba(255,255,255,.15),rgba(255,255,255,.02));
+  box-shadow:inset 0 0 18px rgba(255,255,255,.16),0 14px 30px rgba(2,132,199,.32);
 }
 .glass-tumbler::before{
   content:'';position:absolute;top:10px;left:7px;width:3px;bottom:14px;border-radius:2px;
-  background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(255,255,255,.05));
+  background:linear-gradient(180deg,rgba(255,255,255,.72),rgba(255,255,255,.05));
   z-index:6;pointer-events:none;
 }
 .liquid-level{
   position:absolute;bottom:0;left:0;right:0;
   background:linear-gradient(180deg,#38bdf8 0%,#0284c7 60%,#0369a1 100%);
-  transition:height .55s var(--ease);
+  transition:height .68s cubic-bezier(.22,1.2,.36,1);
 }
 .liquid-surface{
   position:absolute;top:-6px;left:-20px;right:-20px;height:12px;border-radius:50%;
@@ -1042,8 +1251,8 @@ select.inp option{color:#111;background:#fff}
 .ice-1{top:8px;left:14px;transform:rotate(14deg)}
 .ice-2{top:16px;right:16px;transform:rotate(-20deg);animation-delay:-1.2s}
 .bubble{
-  position:absolute;border-radius:50%;background:rgba(255,255,255,.6);
-  border:1px solid rgba(255,255,255,.85);box-shadow:inset 0 0 3px #fff;
+  position:absolute;border-radius:50%;background:rgba(255,255,255,.62);
+  border:1px solid rgba(255,255,255,.88);box-shadow:inset 0 0 3px #fff;
   animation:rise-bubble 2.8s ease-in infinite;pointer-events:none;
 }
 .b1{width:6px;height:6px;left:24%;bottom:4px;animation-duration:2.4s}
@@ -1053,35 +1262,36 @@ select.inp option{color:#111;background:#fff}
   0%{transform:translateY(0) scale(.8);opacity:0}
   20%{opacity:.85}
   80%{opacity:.85}
-  100%{transform:translateY(-75px) scale(1.15);opacity:0}
+  100%{transform:translateY(-78px) scale(1.15);opacity:0}
 }
 .water-actions{display:flex;gap:8px;justify-content:center}
 
 /* Sleep Arc Slider Widget */
 .sleep-arc-card{padding:14px 16px;display:flex;flex-direction:column;justify-content:space-between}
 .sleep-arc-stage{position:relative;display:flex;justify-content:center;align-items:center;margin:2px 0 6px}
-.sleep-arc-svg{width:100%;max-width:230px;height:auto;touch-action:none;user-select:none;cursor:pointer}
+.sleep-arc-svg{width:100%;max-width:230px;height:auto;touch-action:none;user-select:none;cursor:pointer;overflow:visible}
 .sleep-readout{position:absolute;bottom:10px;text-align:center;pointer-events:none}
 .big-sleep-num{font-size:26px;font-weight:800;color:#fef08a;text-shadow:0 0 14px rgba(254,240,138,.6);display:block;direction:ltr}
 .week-sleep-pills{display:flex;justify-content:space-between;gap:4px;padding:8px 10px;border-radius:16px;background:rgba(0,0,0,.22)}
 .w-sleep-col{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;flex:1}
 .w-sleep-col.today{font-weight:700;color:#ffd978}
 .sleep-bar-wrap{width:8px;height:34px;border-radius:4px;background:rgba(255,255,255,.1);position:relative;overflow:hidden}
-.sleep-bar-fill{position:absolute;bottom:0;left:0;right:0;border-radius:4px;background:linear-gradient(180deg,#a855f7,#6366f1);transition:height .4s}
+.sleep-bar-fill{position:absolute;bottom:0;left:0;right:0;border-radius:4px;background:linear-gradient(180deg,#a855f7,#6366f1);transition:height .55s var(--ease)}
 .sleep-presets{display:flex;flex-wrap:nowrap;justify-content:center;gap:4px;margin-bottom:10px;overflow-x:auto;scrollbar-width:none}
-.sleep-presets .chip.sm{min-height:unset;padding:4px 8px;font-size:11.5px;white-space:nowrap;flex:none;direction:ltr}
+.sleep-presets .chip.sm{min-height:unset;padding:4px 8px;font-size:11.5px;white-space:nowrap;flex:none;direction:ltr;transition:transform .2s var(--ease),background .2s var(--ease)}
+.sleep-presets .chip.sm:hover{transform:translateY(-1px)}
 
 /* Life Balance Tri-Rings Widget */
 .life-balance-card{padding:14px 16px}
 .balance-content-row{display:flex;align-items:center;gap:16px}
 .tri-rings-stage{position:relative;width:125px;height:125px;flex:none}
-.tri-rings-svg{width:100%;height:100%}
+.tri-rings-svg{width:100%;height:100%;overflow:visible}
 .balance-center-label{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
 .balance-center-label b{font-size:20px;font-weight:800;color:#fff}
 .balance-center-label small{font-size:11px;opacity:.8}
 .balance-legend{display:flex;flex-direction:column;gap:8px;flex:1}
-.legend-row{display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;padding:4px 8px;border-radius:8px;transition:background .2s}
-.legend-row:hover{background:rgba(255,255,255,.07)}
+.legend-row{display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;padding:5px 8px;border-radius:10px;transition:background .22s var(--ease),transform .22s var(--ease)}
+.legend-row:hover{background:rgba(255,255,255,.08);transform:translateX(-2px)}
 .dot{width:9px;height:9px;border-radius:50%;flex:none}
 .dot-body{background:#34d399;box-shadow:0 0 8px #34d399}
 .dot-mind{background:#c084fc;box-shadow:0 0 8px #c084fc}
@@ -1094,24 +1304,628 @@ select.inp option{color:#111;background:#fff}
 .big-year-heading{font-size:32px;font-family:"Vazirmatn",Georgia,serif;font-weight:800;margin:2px 0;color:#fff;text-shadow:0 0 16px rgba(184,148,255,.45)}
 .year-subtext{font-size:12px;opacity:.85;margin:0}
 .year-tabs{display:flex;gap:4px;background:rgba(0,0,0,.3);padding:3px;border-radius:99px}
-.y-tab{min-height:unset;padding:4px 12px;border-radius:99px;font-size:12px;border:0;opacity:.65;transition:all .2s}
+.y-tab{min-height:unset;padding:4px 12px;border-radius:99px;font-size:12px;border:0;opacity:.65;transition:all .24s var(--ease)}
 .y-tab.on{opacity:1;background:var(--ac);color:#fff;font-weight:700}
 .year-pillars-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
 .pillar-card{
   padding:12px 14px;border-radius:16px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);
-  cursor:pointer;transition:all .2s var(--ease);
+  cursor:pointer;transition:transform .26s var(--ease),border-color .26s var(--ease),background .26s var(--ease);
 }
-.pillar-card:hover{transform:translateY(-2px);border-color:var(--pc,var(--ac));background:rgba(255,255,255,.08)}
+.pillar-card:hover{transform:translateY(-3px);border-color:var(--pc,var(--ac));background:rgba(255,255,255,.08)}
 .pillar-ic{font-size:20px}
 .pillar-title{font-size:13.5px;display:block;margin-bottom:2px}
 .pillar-note{font-size:11px;opacity:.8;display:block}
 
-/* Subtle Landscape Animations */
-@keyframes waveflow{from{transform:translateX(-6px) scaleY(.9)}to{transform:translateX(6px) scaleY(1.1)}}
-@keyframes anim-balloon{0%,100%{transform:translateY(0)}50%{transform:translateY(-14px)}}
-.anim-balloon{animation:anim-balloon 7s ease-in-out infinite}
-.anim-star-glow{animation:blink 2s ease-in-out infinite}
+/* Subtle Organic Wave Keyframe */
+@keyframes waveflow{from{transform:translateX(-6px) scaleY(.92)}to{transform:translateX(6px) scaleY(1.08)}}
 
 /* Aesthetic Widget Responsive Grid */
 .aesthetic-widget-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-bottom:12px}
+
+/* Gentle Natural Hover Lift for Glass Cards */
+@media(hover:hover){
+  .water-glass-card:hover,.sleep-arc-card:hover,.life-balance-card:hover{
+    border-color:rgba(255,255,255,.26);
+    transform:translateY(-2px);
+  }
+}
+
+/* ========================================================
+   Pastel Aesthetic Habits Grid (Video 00:03 - 00:05)
+   ======================================================== */
+.aesthetic-habits-panel{padding:16px 18px;margin-bottom:14px}
+.habits-header-row{margin-bottom:12px}
+.aesthetic-habits-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.pastel-habit-card{
+  border-radius:18px;
+  background:var(--hbg,rgba(255,255,255,.05));
+  border:1px solid var(--hborder,rgba(255,255,255,.12));
+  padding:12px 14px;
+  min-height:104px;
+  display:flex;
+  flex-direction:column;
+  justify-content:space-between;
+  cursor:pointer;
+  position:relative;
+  transition:transform .28s var(--ease),box-shadow .28s var(--ease),border-color .28s var(--ease),background .28s var(--ease);
+}
+.pastel-habit-card:hover{
+  transform:translateY(-3px);
+  border-color:rgba(255,255,255,.28);
+  box-shadow:0 12px 26px -8px var(--hglow,rgba(192,132,252,.35));
+}
+.pastel-habit-card.done{
+  background:rgba(255,255,255,.07);
+  border-color:rgba(255,255,255,.24);
+  box-shadow:0 0 16px -4px var(--hglow,rgba(52,211,153,.3));
+}
+.habit-card-top{display:flex;justify-content:space-between;align-items:center}
+.habit-ic{font-size:22px;line-height:1}
+.habit-xp-pill{
+  font-size:10px;font-weight:700;padding:2px 7px;border-radius:99px;
+  background:rgba(255,215,0,.18);color:#ffd978;border:1px solid rgba(255,215,0,.35);
+  letter-spacing:.02em;
+}
+.habit-card-body{margin-top:6px}
+.habit-title{font-size:12.5px;font-weight:700;color:#fff;display:block}
+.habit-en-title{font-size:10px;opacity:.68;display:block;margin-bottom:2px}
+.habit-metric{font-size:11px;opacity:.88;color:#e2e8f0}
+.pastel-habit-card.done .habit-metric{color:#34d399;font-weight:700}
+.habit-check-btn{
+  width:26px;height:26px;border-radius:50%;
+  border:1.5px solid rgba(255,255,255,.32);
+  background:rgba(0,0,0,.25);
+  color:#fff;display:flex;align-items:center;justify-content:center;
+  font-size:12px;font-weight:800;align-self:flex-end;margin-top:6px;
+  cursor:pointer;transition:all .2s var(--ease);
+}
+.habit-check-btn.on{
+  background:#34d399;border-color:#34d399;color:#0f172a;
+  box-shadow:0 0 12px rgba(52,211,153,.6);
+  transform:scale(1.08);
+}
+
+/* ========================================================
+   3D Wooden Bookshelf Widget (Video 00:09, 00:10)
+   ======================================================== */
+.wooden-bookshelf-card{padding:16px 18px;margin-bottom:14px;position:relative}
+.bookshelf-stage{position:relative;margin-top:14px;padding-bottom:10px}
+.shelf-books-row{
+  display:flex;align-items:flex-end;gap:10px;padding:0 12px;
+  height:165px;overflow-x:auto;scrollbar-width:none;
+}
+.shelf-book-spine{
+  width:36px;height:142px;border-radius:4px 6px 2px 2px;
+  box-shadow:3px 4px 14px rgba(0,0,0,.45),inset -2px 0 6px rgba(0,0,0,.35),inset 2px 0 6px rgba(255,255,255,.15);
+  position:relative;cursor:pointer;
+  display:flex;flex-direction:column;justify-content:space-between;align-items:center;
+  padding:10px 4px 8px;transition:transform .24s var(--ease),box-shadow .24s var(--ease);
+  flex:none;user-select:none;
+}
+.shelf-book-spine:hover{
+  transform:translateY(-10px) scale(1.06);
+  box-shadow:0 16px 32px rgba(0,0,0,.6),0 0 16px rgba(255,217,120,.45);
+}
+.spine-ribbon{
+  position:absolute;top:0;right:6px;width:5px;height:28px;
+  background:#ef4444;border-radius:0 0 2px 2px;box-shadow:0 2px 5px rgba(0,0,0,.35);
+}
+.spine-title{
+  writing-mode:vertical-rl;transform:rotate(180deg);
+  font-size:10.5px;font-weight:700;color:#fff;letter-spacing:.02em;
+  max-height:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  text-shadow:0 1px 3px rgba(0,0,0,.85);
+}
+.spine-pages{font-size:10px;color:#ffd978;font-weight:800}
+.shelf-accessories{display:flex;align-items:flex-end;gap:8px;margin-right:auto;padding-bottom:4px}
+.shelf-candle{
+  background:none;border:none;cursor:pointer;position:relative;font-size:24px;padding:0;
+  transition:transform .2s var(--ease);
+}
+.shelf-candle:hover{transform:scale(1.1)}
+.shelf-candle .candle-flame{
+  display:block;width:9px;height:13px;border-radius:50% 50% 35% 35%;
+  background:#fbbf24;position:absolute;top:-6px;left:10px;
+  box-shadow:0 0 14px #f59e0b;opacity:0;transition:opacity .3s;
+}
+.shelf-candle.lit .candle-flame{
+  opacity:1;animation:candleFlicker 1.8s infinite alternate ease-in-out;
+}
+@keyframes candleFlicker{
+  0%{transform:scale(1) translate(0,0);opacity:.9}
+  50%{transform:scale(1.18) translate(-.5px,-1px);opacity:1}
+  100%{transform:scale(.94) translate(.5px,.5px);opacity:.85}
+}
+.shelf-cat{
+  background:none;border:none;cursor:pointer;font-size:26px;padding:0;
+  transition:transform .22s var(--ease);line-height:1;
+}
+.shelf-cat:hover{transform:scale(1.2) rotate(-6deg)}
+.wooden-shelf-plank{
+  height:18px;
+  background:linear-gradient(180deg,#85512b 0%,#542e13 45%,#2c1507 100%);
+  border-radius:4px;position:relative;
+  box-shadow:0 8px 20px rgba(0,0,0,.55);
+}
+.plank-highlight{position:absolute;top:0;left:0;right:0;height:2px;background:rgba(255,255,255,.32)}
+.plank-shadow{position:absolute;bottom:-4px;left:4px;right:4px;height:4px;background:rgba(0,0,0,.45);filter:blur(3px)}
+
+.book-inspection-modal{
+  padding:14px 16px;border-radius:18px;margin-top:14px;
+  background:rgba(18,16,32,.94);border:1px solid rgba(255,217,120,.35);
+  box-shadow:0 12px 30px rgba(0,0,0,.6);animation:slideDown .24s var(--ease);
+}
+.book-modal-tag{
+  font-size:11px;padding:2px 9px;border-radius:99px;
+  background:rgba(192,132,252,.2);color:#c084fc;font-weight:600;
+}
+.book-modal-title{font-size:15px;font-weight:800;color:#fff;margin:4px 0 2px}
+.book-modal-author{font-size:11.5px;opacity:.8}
+.book-modal-pages{font-size:12px;margin-top:8px}
+
+/* ========================================================
+   Forest & Tree of Growth (Video 00:13, 00:14)
+   ======================================================== */
+.forest-tree-card{padding:16px 18px;margin-bottom:14px;cursor:pointer;position:relative;overflow:hidden}
+.forest-badge{
+  font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px;
+  background:rgba(52,211,153,.18);color:#34d399;border:1px solid rgba(52,211,153,.3);
+}
+.forest-tree-stage{position:relative;width:100%;height:160px;display:flex;justify-content:center;align-items:center}
+.tree-svg{width:200px;height:160px;filter:drop-shadow(0 6px 18px rgba(244,114,182,.4));transition:transform .4s var(--ease)}
+.forest-tree-stage.fluttering .tree-svg{animation:treeBreeze .8s ease-in-out}
+@keyframes treeBreeze{
+  0%,100%{transform:rotate(0deg)}
+  25%{transform:rotate(-3deg) scale(1.03)}
+  75%{transform:rotate(2.5deg) scale(1.02)}
+}
+.sakura-petals-wrap{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.sakura-petal{
+  position:absolute;top:-10px;font-size:13px;
+  animation:sakuraFall 5.5s infinite linear;
+}
+@keyframes sakuraFall{
+  0%{transform:translateY(0) rotate(0deg);opacity:0}
+  15%{opacity:1}
+  85%{opacity:.9}
+  100%{transform:translateY(170px) rotate(360deg);opacity:0}
+}
+.forest-xp-meter-wrap{margin-top:8px}
+
+/* ========================================================
+   Interactive Zen Breathe Lotus Mandala (Video 00:13)
+   ======================================================== */
+.breathe-mandala-card{padding:16px 18px;margin-bottom:14px}
+.breathe-dur-chips{display:flex;gap:4px}
+.breathe-mandala-stage{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 0 6px}
+.mandala-circle-wrap{
+  width:125px;height:125px;display:flex;align-items:center;justify-content:center;
+  transition:transform 4s cubic-bezier(.4,0,.2,1),filter 4s cubic-bezier(.4,0,.2,1);
+}
+.mandala-circle-wrap.phase-in{
+  transform:scale(1.26) rotate(45deg);
+  filter:drop-shadow(0 0 22px rgba(192,132,252,.75));
+}
+.mandala-circle-wrap.phase-hold{
+  transform:scale(1.26) rotate(45deg);
+  filter:drop-shadow(0 0 26px rgba(56,189,248,.8));
+}
+.mandala-circle-wrap.phase-out{
+  transform:scale(.86) rotate(0deg);
+  filter:drop-shadow(0 0 10px rgba(167,139,250,.3));
+}
+.breathe-mandala-svg{width:100%;height:100%}
+.breathe-prompt{text-align:center;margin-top:12px;display:flex;flex-direction:column;align-items:center}
+
+/* ========================================================
+   Daily Schedule Timeline & Top 3 (Video 00:06)
+   ======================================================== */
+.daily-schedule-card{padding:16px 18px;margin-bottom:14px}
+.schedule-split-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px}
+.top3-list{display:flex;flex-direction:column;gap:8px}
+.top3-item{
+  display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:12px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+  cursor:pointer;transition:all .22s var(--ease);
+}
+.top3-item:hover{background:rgba(255,255,255,.08);transform:translateX(-2px)}
+.top3-item.done{opacity:.6}
+.top3-item.done .top3-text{text-decoration:line-through;color:rgba(255,255,255,.6)}
+.top3-text{font-size:12.5px;font-weight:600;color:#fff}
+.top3-cat{font-size:10.5px;opacity:.75;color:#ffd978;display:block}
+.timeline-chips-list{display:flex;flex-direction:column;gap:7px}
+.timeline-chip-row{
+  display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:10px;
+  background:rgba(255,255,255,.03);border-right:3px solid var(--tc,#38bdf8);
+  font-size:12px;transition:background .2s var(--ease);
+}
+.timeline-chip-row:hover{background:rgba(255,255,255,.06)}
+.tl-time{font-size:11px;opacity:.75;width:40px;flex:none}
+.tl-ic{font-size:14px}
+.tl-title{font-size:12px;color:#e2e8f0}
+
+/* ========================================================
+   Polaroid Vision Board Widget (Video 00:13)
+   ======================================================== */
+.vision-board-card{padding:16px 18px;margin-bottom:14px}
+.vision-badge{
+  font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px;
+  background:rgba(244,114,182,.18);color:#f472b6;border:1px solid rgba(244,114,182,.3);
+}
+.polaroid-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:14px;padding-top:10px}
+.polaroid-card{
+  background:#fff;color:#1e1b4b;border-radius:6px;padding:8px 8px 12px;
+  box-shadow:0 8px 22px rgba(0,0,0,.4);position:relative;cursor:pointer;
+  transition:transform .28s var(--ease),box-shadow .28s var(--ease);
+}
+.polaroid-card:hover{
+  transform:translateY(-6px) rotate(1deg) scale(1.03)!important;
+  box-shadow:0 18px 34px rgba(0,0,0,.55);z-index:2;
+}
+.polaroid-card:nth-child(even){transform:rotate(-1.5deg)}
+.polaroid-card:nth-child(odd){transform:rotate(1.5deg)}
+.washi-tape-strip{
+  position:absolute;top:-8px;left:50%;transform:translateX(-50%);
+  width:44px;height:16px;opacity:.85;box-shadow:0 1px 4px rgba(0,0,0,.18);
+  border-radius:1px;
+}
+.tape-pink .washi-tape-strip{background:rgba(244,114,182,.85)}
+.tape-gold .washi-tape-strip{background:rgba(251,191,36,.85)}
+.tape-blue .washi-tape-strip{background:rgba(56,189,248,.85)}
+.tape-green .washi-tape-strip{background:rgba(52,211,153,.85)}
+.polaroid-image-area{
+  height:98px;border-radius:4px;display:flex;align-items:center;justify-content:center;
+  background:#f8fafc;overflow:hidden;
+}
+.polaroid-big-icon{font-size:36px;filter:drop-shadow(0 4px 8px rgba(0,0,0,.15))}
+.polaroid-caption{margin-top:8px;text-align:center}
+.polaroid-caption b{font-size:11px;font-weight:800;color:#0f172a;display:block}
+.polaroid-caption small{font-size:9.5px;color:#64748b;display:block;margin-top:2px}
+
+/* ========================================================
+   1. Mountain Summit Goal Tracker (Video 00:15 - 00:17)
+   ======================================================== */
+.mountain-summit-card{padding:16px 18px;margin-bottom:14px}
+.mountain-goal-title{font-size:16px;font-weight:800;color:#fff;margin:2px 0 0}
+.mountain-stage-wrap{position:relative;width:100%;height:170px;margin:10px 0 12px;border-radius:14px;overflow:hidden;background:rgba(15,23,42,.6)}
+.mountain-svg{width:100%;height:100%;display:block}
+.summit-elevation-badge{
+  position:absolute;top:10px;left:12px;
+  background:rgba(15,23,42,.85);border:1px solid rgba(251,191,36,.4);
+  padding:4px 10px;border-radius:99px;display:flex;align-items:center;gap:6px;
+  box-shadow:0 4px 12px rgba(0,0,0,.4);
+}
+.badge-flag{font-size:13px}
+.badge-text{font-size:11.5px;font-weight:700;color:#fbbf24}
+.summit-checklist{display:flex;flex-direction:column;gap:7px}
+.summit-step-row{
+  display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+  cursor:pointer;transition:all .2s var(--ease);
+}
+.summit-step-row:hover{background:rgba(255,255,255,.08);transform:translateX(-2px)}
+.summit-step-row.done{opacity:.65}
+.summit-step-row.done .step-text{text-decoration:line-through;color:rgba(255,255,255,.6)}
+.step-num{font-size:11px;opacity:.7;width:16px;flex:none}
+.step-text{font-size:12.5px;font-weight:600;color:#fff}
+.add-step-form{gap:6px}
+
+/* ========================================================
+   2. 3D Flippable Travel & Packing Cards (Video 00:18 - 00:21)
+   ======================================================== */
+.travel-packing-card{padding:16px 18px;margin-bottom:14px}
+.travel-header-badge{
+  font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px;
+  background:rgba(56,189,248,.18);color:#38bdf8;border:1px solid rgba(56,189,248,.3);
+}
+.travel-cards-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.flip-container{
+  perspective:1000px;
+  height:190px;
+}
+.flipper{
+  position:relative;width:100%;height:100%;
+  transition:transform .65s cubic-bezier(.4,0,.2,1);
+  transform-style:preserve-3d;
+}
+.flip-container.is-flipped .flipper{transform:rotateY(180deg)}
+.card-front,.card-back{
+  position:absolute;inset:0;
+  border-radius:16px;padding:14px 16px;
+  backface-visibility:hidden;
+  display:flex;flex-direction:column;justify-content:space-between;
+  box-shadow:0 8px 24px rgba(0,0,0,.45);
+}
+.card-front{
+  cursor:pointer;color:#fff;position:relative;overflow:hidden;
+  transition:transform .2s var(--ease);
+}
+.card-front:hover{transform:scale(1.02)}
+.stamp-badge{
+  position:absolute;top:10px;left:10px;width:34px;height:34px;
+  border:1.5px dashed rgba(255,255,255,.6);border-radius:6px;
+  display:flex;align-items:center;justify-content:center;font-size:16px;
+}
+.card-scene-icon{font-size:42px;position:absolute;top:16px;right:16px;filter:drop-shadow(0 4px 10px rgba(0,0,0,.3))}
+.card-front-info{margin-top:auto}
+.trip-date{font-size:11.5px;opacity:.9;display:block}
+.trip-dest{font-size:18px;font-weight:800;margin:2px 0 6px}
+.trip-countdown-pill{
+  display:inline-block;padding:3px 10px;border-radius:99px;
+  background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.3);
+  font-size:11.5px;font-weight:700;
+}
+.card-back{
+  transform:rotateY(180deg);
+  background:rgba(18,16,36,.96);
+  border:1px solid rgba(255,255,255,.18);
+  color:#fff;
+}
+.back-header{margin-bottom:6px}
+.back-header b{font-size:13.5px;font-weight:700;display:block}
+.luggage-list{display:flex;flex-direction:column;gap:5px;overflow-y:auto;max-height:100px;scrollbar-width:none}
+.luggage-row{
+  display:flex;align-items:center;gap:8px;padding:4px 8px;border-radius:8px;
+  background:rgba(255,255,255,.04);cursor:pointer;font-size:11.5px;
+  transition:background .2s var(--ease);
+}
+.luggage-row:hover{background:rgba(255,255,255,.08)}
+.luggage-row.packed{opacity:.6}
+.luggage-row.packed .luggage-text{text-decoration:line-through;color:rgba(255,255,255,.6)}
+.back-footer{margin-top:auto;padding-top:4px}
+.packed-ready-tag{font-size:10.5px;font-weight:700;color:#34d399}
+.luggage-add-form{gap:4px;margin-top:auto}
+
+/* ========================================================
+   3. Emergency Piggy Bank with Gold Coins (Video 00:03, 00:27)
+   ======================================================== */
+.piggy-bank-card{padding:16px 18px;margin-bottom:14px}
+.piggy-pct-tag{
+  font-size:12px;font-weight:800;padding:2px 8px;border-radius:99px;
+  background:rgba(255,215,0,.2);color:#ffd700;border:1px solid rgba(255,215,0,.4);
+}
+.piggy-jar-stage{display:flex;align-items:center;gap:18px;margin:12px 0 14px}
+.piggy-glass-jar{
+  width:100px;height:120px;position:relative;flex:none;
+  display:flex;flex-direction:column;align-items:center;
+}
+.jar-lid{width:54px;height:8px;border-radius:4px;background:#94a3b8;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.jar-neck{width:46px;height:6px;background:rgba(255,255,255,.15);border-left:2px solid rgba(255,255,255,.4);border-right:2px solid rgba(255,255,255,.4)}
+.jar-body{
+  width:92px;height:106px;border-radius:12px 12px 24px 24px;
+  background:rgba(255,255,255,.08);border:2px solid rgba(255,255,255,.35);
+  box-shadow:inset 0 0 16px rgba(255,255,255,.1),0 8px 24px rgba(0,0,0,.4);
+  position:relative;overflow:hidden;
+  display:flex;align-items:flex-end;justify-content:center;
+}
+.jar-fill{
+  width:100%;background:linear-gradient(180deg,#fde047 0%,#eab308 50%,#ca8a04 100%);
+  position:absolute;bottom:0;left:0;right:0;
+  transition:height .5s cubic-bezier(.4,0,.2,1);
+  box-shadow:inset 0 4px 10px rgba(255,255,255,.4);
+}
+.jar-coins-pile{position:absolute;bottom:6px;display:flex;gap:3px;font-size:18px;line-height:1;z-index:2}
+.dropping-coin{
+  position:absolute;top:4px;font-size:20px;
+  animation:dropCoin .7s ease-in forwards;
+}
+@keyframes dropCoin{
+  0%{transform:translateY(-30px) scale(.6);opacity:0}
+  40%{opacity:1}
+  100%{transform:translateY(70px) scale(1);opacity:0}
+}
+.jar-goal-reached{
+  position:absolute;inset:0;background:rgba(16,185,129,.85);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:4px;color:#fff;animation:fadeIn .3s var(--ease);
+}
+.jar-goal-reached b{font-size:13px}
+.jar-goal-reached small{font-size:10px}
+.piggy-amount-column{flex:1}
+.amount-label{font-size:11px;opacity:.8;display:block}
+.amount-display{font-size:24px;font-weight:900;color:#fff;margin:2px 0}
+.amount-display .unit{font-size:13px;font-weight:600;margin-right:4px;color:#ffd978}
+.piggy-deposit-buttons{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.deposit-btn{padding:8px 10px;font-size:11.5px;font-weight:700}
+
+/* ========================================================
+   4. House Chores Spinning Wheel (Video 00:05, 00:33)
+   ======================================================== */
+.chores-wheel-card{padding:16px 18px;margin-bottom:14px;position:relative}
+.wheel-badge{
+  font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px;
+  background:rgba(168,85,247,.18);color:#a855f7;border:1px solid rgba(168,85,247,.3);
+}
+.wheel-stage-wrap{
+  position:relative;display:flex;flex-direction:column;align-items:center;
+  padding:14px 0 8px;
+}
+.wheel-needle{
+  position:absolute;top:4px;left:50%;transform:translateX(-50%);
+  width:0;height:0;
+  border-left:10px solid transparent;border-right:10px solid transparent;border-top:18px solid #ffd700;
+  z-index:5;filter:drop-shadow(0 2px 4px rgba(0,0,0,.6));
+}
+.wheel-disc{width:230px;height:230px;position:relative;margin-bottom:14px}
+.wheel-svg{width:100%;height:100%;filter:drop-shadow(0 8px 24px rgba(0,0,0,.45))}
+.wheel-spin-btn{min-width:130px;font-weight:800}
+.wheel-result-banner{
+  margin-top:10px;padding:8px 14px;border-radius:12px;
+  background:rgba(255,215,0,.15);border:1px solid rgba(255,215,0,.35);
+  display:flex;align-items:center;justify-content:center;gap:8px;
+  color:#ffd978;animation:scaleUp .25s var(--ease);
+}
+
+/* ========================================================
+   5. Family Birthdays with Lit Candles (Video 00:31)
+   ======================================================== */
+.birthday-widget-card{padding:16px 18px;margin-bottom:14px}
+.birthday-badge{
+  font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px;
+  background:rgba(244,114,182,.18);color:#f472b6;border:1px solid rgba(244,114,182,.3);
+}
+.birthdays-list{display:flex;flex-direction:column;gap:10px}
+.birthday-card-item{
+  display:flex;align-items:center;gap:14px;padding:10px 12px;border-radius:14px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+}
+.cake-stage{
+  position:relative;width:58px;height:52px;flex:none;cursor:pointer;
+  display:flex;flex-direction:column;align-items:center;justify-content:flex-end;
+  transition:transform .2s var(--ease);
+}
+.cake-stage:hover{transform:scale(1.1)}
+.cake-candles-row{display:flex;gap:7px;margin-bottom:2px}
+.cake-candle{position:relative;display:flex;flex-direction:column;align-items:center}
+.candle-stick{width:4px;height:14px;background:#e2e8f0;border-radius:1px}
+.candle-flame-dot{
+  width:6px;height:8px;background:#fbbf24;border-radius:50% 50% 35% 35%;
+  opacity:0;box-shadow:0 0 8px #f59e0b;transition:opacity .2s;
+}
+.cake-candle.lit .candle-flame-dot{opacity:1;animation:candleFlicker 1.5s infinite alternate}
+.cake-body{
+  width:52px;height:24px;border-radius:4px 4px 8px 8px;
+  position:relative;box-shadow:0 3px 8px rgba(0,0,0,.3);
+}
+.cake-frosting{
+  position:absolute;top:0;left:0;right:0;height:7px;
+  background:#fff;border-radius:4px 4px 2px 2px;opacity:.9;
+}
+.bday-name{font-size:14px;font-weight:700;color:#fff}
+.bday-days{font-size:12px;color:#ffd978;font-weight:700}
+.bday-date{font-size:11px;opacity:.75}
+
+/* ========================================================
+   6. Plants Care & Watering (Video 00:35 - 00:36)
+   ======================================================== */
+.plants-care-card{padding:16px 18px;margin-bottom:14px}
+.plants-badge{
+  font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:99px;
+  background:rgba(52,211,153,.18);color:#34d399;border:1px solid rgba(52,211,153,.3);
+}
+.plants-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.plant-card-item{
+  padding:12px 10px;border-radius:14px;
+  background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);
+  display:flex;flex-direction:column;align-items:center;text-align:center;
+  transition:all .22s var(--ease);
+}
+.plant-card-item.watered{border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.07)}
+.plant-avatar{position:relative;margin-bottom:6px}
+.plant-emoji{font-size:34px;line-height:1}
+.plant-sparkle{position:absolute;top:-4px;right:-4px;font-size:14px}
+.plant-name{font-size:12.5px;font-weight:700;color:#fff;display:block;margin-bottom:2px}
+.plant-schedule{font-size:11px;opacity:.75;display:block;margin-bottom:8px}
+.water-btn{width:100%;font-size:11px;padding:5px 8px}
+
+/* ========================================================
+   7. Focus Meadow Garden (Video 00:06, 00:47)
+   ======================================================== */
+.focus-garden-card{padding:16px 18px;margin-bottom:14px}
+.meadow-canvas{
+  position:relative;width:100%;height:150px;border-radius:14px;
+  overflow:hidden;background:linear-gradient(180deg,#bae6fd 0%,#e0f2fe 60%,#bbf7d0 100%);
+  margin-top:10px;box-shadow:inset 0 0 20px rgba(0,0,0,.15);
+}
+.meadow-sun{
+  position:absolute;top:14px;right:22px;width:34px;height:34px;
+  border-radius:50%;background:#fde047;box-shadow:0 0 16px #facc15;
+}
+.meadow-ground{
+  position:absolute;bottom:0;left:0;right:0;height:28px;
+  background:linear-gradient(180deg,#4ade80,#16a34a);
+}
+.meadow-flowers{position:absolute;inset:0;display:flex;align-items:flex-end}
+.meadow-flower{
+  position:absolute;bottom:14px;display:flex;flex-direction:column;align-items:center;
+  animation:flowerSway 3s ease-in-out infinite alternate;
+}
+@keyframes flowerSway{
+  from{transform:rotate(-4deg) origin bottom center}
+  to{transform:rotate(4deg) origin bottom center}
+}
+.flower-head{width:32px;height:32px}
+.flower-svg{width:100%;height:100%}
+.flower-stem{width:3px;height:32px;background:#15803d;border-radius:2px}
+.flower-day-tag{
+  font-size:9.5px;font-weight:700;color:#14532d;background:rgba(255,255,255,.8);
+  padding:1px 6px;border-radius:99px;margin-top:2px;white-space:nowrap;
+}
+
+/* ========================================================
+   8. Year in Pixels Mood Grid (Video 00:07, 00:44)
+   ======================================================== */
+.year-pixels-card{padding:16px 18px;margin-bottom:14px}
+.mood-legend-row{display:flex;gap:8px;flex-wrap:wrap}
+.mood-chip{display:flex;align-items:center;gap:4px;font-size:11px}
+.mood-dot{width:8px;height:8px;border-radius:2px}
+.pixels-grid-scroll{overflow-x:auto;scrollbar-width:thin;margin-top:10px;padding-bottom:6px}
+.pixels-grid-table{display:flex;flex-direction:column;min-width:320px}
+.pixels-month-header{display:grid;grid-template-columns:repeat(12,1fr);gap:3px;margin-bottom:4px}
+.month-label{font-size:9.5px;opacity:.75;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pixels-matrix{display:flex;flex-direction:column;gap:3px}
+.pixels-matrix-row{display:grid;grid-template-columns:repeat(12,1fr);gap:3px}
+.pixel-box{
+  height:10px;border-radius:2px;cursor:pointer;
+  transition:transform .15s var(--ease),filter .15s var(--ease);
+}
+.pixel-box:hover{transform:scale(1.4);z-index:2;filter:brightness(1.2)}
+.pixel-tooltip{
+  margin-top:8px;padding:6px 10px;border-radius:10px;font-size:11.5px;
+  background:rgba(15,23,42,.92);display:flex;justify-content:space-between;align-items:center;
+}
+
+/* ========================================================
+   9. Interactive Day Schedule Timeline (Video 00:10 - 00:14)
+   ======================================================== */
+.timeline-editor-card{padding:16px 18px;margin-bottom:14px}
+.timeline-stat-chips{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}
+.timeline-stat{
+  padding:4px 10px;border-radius:8px;font-size:11.5px;
+  background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1);
+}
+.timeline-stat.planned b{color:#c084fc}
+.timeline-stat.free b{color:#34d399}
+.timeline-hours-track{background:rgba(0,0,0,.3);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.hours-ruler{display:flex;justify-content:space-between;margin-bottom:6px;font-size:10.5px;opacity:.6}
+.schedule-blocks-row{display:flex;gap:4px;height:44px}
+.timeline-block-chip{
+  border-radius:8px;padding:4px 8px;display:flex;flex-direction:column;justify-content:center;
+  cursor:pointer;color:#fff;overflow:hidden;transition:transform .2s var(--ease),box-shadow .2s var(--ease);
+  user-select:none;
+}
+.timeline-block-chip:hover{transform:translateY(-2px);box-shadow:0 4px 12px rgba(0,0,0,.35)}
+.timeline-block-chip.active{outline:2px solid #fff;box-shadow:0 0 14px rgba(255,255,255,.5)}
+.block-title{font-size:11px;font-weight:700}
+.block-time{font-size:9.5px;opacity:.9}
+.block-adjust-panel{margin-top:8px;padding:8px 12px;border-radius:10px;animation:slideDown .2s var(--ease)}
+
+/* ========================================================
+   10. Steps & Elevation Tracker (Video 00:23 - 00:24)
+   ======================================================== */
+.walking-steps-card{padding:16px 18px;margin-bottom:14px}
+.steps-count-row{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.steps-huge{font-size:32px;font-weight:900;color:#fff}
+.steps-unit{font-size:12.5px;opacity:.8;color:#34d399}
+.steps-elevation-svg-wrap{width:100%;height:70px;margin-bottom:10px}
+.elevation-svg{width:100%;height:100%}
+.weekly-steps-bars{display:flex;justify-content:space-between;align-items:flex-end;height:70px;gap:6px}
+.step-bar-col{flex:1;display:flex;flex-direction:column;align-items:center;height:100%}
+.bar-track{width:100%;max-width:24px;flex:1;background:rgba(255,255,255,.05);border-radius:6px;overflow:hidden;display:flex;align-items:flex-end}
+.bar-fill{width:100%;border-radius:4px;transition:height .4s var(--ease)}
+.bar-day{font-size:10px;opacity:.7;margin-top:4px}
+
+/* ========================================================
+   Enhanced Bottom Nav Dock (Video bottom bar)
+   ======================================================== */
+.dock-item-btn{
+  display:flex;flex-direction:column;align-items:center;gap:2px;
+  min-width:48px;padding:4px 6px;border-radius:14px;
+  transition:transform .18s var(--ease),background .18s var(--ease);
+  color:inherit;border:none;background:transparent;cursor:pointer;
+}
+.dock-item-btn:hover{background:rgba(255,255,255,.09);transform:translateY(-2px)}
+.dock-item-btn:active{transform:translateY(-4px) scale(1.08)}
+.dock-item-btn span{font-size:20px;line-height:1}
+.dock-item-btn small{font-size:10.5px;color:var(--soft,#cbd5e1);white-space:nowrap}
 

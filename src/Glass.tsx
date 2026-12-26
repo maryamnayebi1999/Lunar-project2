@@ -14,7 +14,25 @@ import {
   SleepArcWidget,
   LifeBalanceWidget,
   YearBoardWidget,
+  AestheticHabitsGrid,
+  WoodenBookshelfWidget,
+  ForestTreeWidget,
+  BreatheMandalaWidget,
+  DailyScheduleWidget,
+  VisionBoardWidget,
 } from './AestheticWidgets'
+import {
+  GoalMountainSummitWidget,
+  TravelPackingCardsWidget,
+  EmergencyPiggyBankWidget,
+  ChoresWheelWidget,
+  BirthdayCelebrationWidget,
+  PlantsWateringWidget,
+  FocusGardenWidget,
+  YearInPixelsWidget,
+  InteractiveScheduleTimelineWidget,
+  WalkingStepsElevationWidget,
+} from './VideoPlannerWidgets'
 
 export function GlassHome({
   zones,
@@ -89,16 +107,42 @@ export function GlassHome({
       {/* Top Landscape Panorama Banner from Reference Video */}
       <LandscapeBanner onOpenZone={handleOpenZone} />
 
-      {/* Desktop Left Column: Aesthetic Health & Vision Showcase */}
+      {/* Aesthetic Habits Grid with Pastel Cards (Directly matching video 00:03 - 00:05) */}
+      <AestheticHabitsGrid onOpenHabits={() => handleOpenSection('habits')} />
+
+      {/* Desktop Left Column: Aesthetic Health, Schedule & Vision Showcase */}
       <div className="gcol">
+        {/* Interactive Schedule Timeline (Video 00:10 - 00:14) */}
+        <InteractiveScheduleTimelineWidget onOpenTasks={() => handleOpenSection('tasks')} />
+
+        {/* Goal Mountain Summit Tracker (Video 00:15 - 00:17) */}
+        <GoalMountainSummitWidget onOpenGoals={() => handleOpenSection('goals')} />
+
+        {/* 3D Flippable Travel & Packing Luggage Cards (Video 00:18 - 00:21) */}
+        <TravelPackingCardsWidget />
+
+        {/* Emergency Piggy Bank with Gold Coins (Video 00:03, 00:27 - 00:30) */}
+        <EmergencyPiggyBankWidget onOpenFinance={() => handleOpenSection('finance')} />
+
+        {/* Walking Steps Elevation Tracker (Video 00:23 - 00:24) */}
+        <WalkingStepsElevationWidget />
+
         {/* Aesthetic Interactive Lifestyle & Health Widgets */}
         <div className="aesthetic-widget-grid">
           <WaterGlassWidget />
           <SleepArcWidget />
         </div>
 
+        {/* Daily Top 3 & Schedule Timeline (Matching video 00:06) */}
+        <DailyScheduleWidget onOpenTasks={() => handleOpenSection('tasks')} />
+
+        {/* Life Balance Concentric Tri-Rings */}
         <LifeBalanceWidget onOpenArea={(area) => handleOpenSection(area === 'mind' ? 'journal' : area === 'body' ? 'health' : 'career')} />
 
+        {/* Polaroid Vision Board (Matching video 00:13) */}
+        <VisionBoardWidget onOpenSection={handleOpenSection} />
+
+        {/* The Year Board (2026 - 2028 goals) */}
         <YearBoardWidget onOpenSection={handleOpenSection} />
 
         {/* Smart Briefing Insights */}
@@ -135,7 +179,7 @@ export function GlassHome({
         </div>
       </div>
 
-      {/* Desktop Right Column: Clock, Actions, Study Zones & Rooms */}
+      {/* Desktop Right Column: Clock, Forest Tree, Bookshelf, Breathe & Zones */}
       <div className="gcol">
         <div className="glass hero2 hero-art neon" style={{ ['--i' as any]: 0 }}>
           <img
@@ -187,6 +231,31 @@ export function GlassHome({
             <MoonOrb phase={moonPhase(now)} size={102} />
           </div>
         </div>
+
+        {/* House Chores Spinning Wheel (Video 00:05, 00:33 - 00:34) */}
+        <ChoresWheelWidget />
+
+        {/* Family Birthdays with Candle Lighting (Video 00:31 - 00:32) */}
+        <BirthdayCelebrationWidget />
+
+        {/* Indoor Plants Care & Watering (Video 00:35 - 00:36) */}
+        <PlantsWateringWidget />
+
+        {/* Focus Meadow Garden (Video 00:06, 00:47 - 00:48) */}
+        <FocusGardenWidget />
+
+        {/* Year in Pixels Mood Grid (Video 00:07, 00:44 - 00:46) */}
+        <YearInPixelsWidget />
+
+        {/* Forest / Tree of Growth (Matching video 00:13, 00:14) */}
+        <ForestTreeWidget />
+
+        {/* 3D Wooden Bookshelf Widget with Cat & Candle (Matching video 00:09, 00:10) */}
+        <WoodenBookshelfWidget onOpenLibrary={() => handleOpenSection('library')} />
+
+        {/* Interactive Zen Breathe Lotus Mandala (Matching video 00:13) */}
+        <BreatheMandalaWidget />
+
 
         <div className="stats">
           <button

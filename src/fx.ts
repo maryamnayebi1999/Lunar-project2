@@ -7,7 +7,39 @@ export function beep(freq=660,dur=0.12,type:OscillatorType='sine',vol=0.05,delay
   const t=c.currentTime+delay;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(0.0001,t+dur)
   o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+dur+0.02)
 }
-export const sfx={tap:()=>beep(720,0.08),done:()=>{beep(660,0.1);beep(880,0.16,'sine',0.05,0.09)},up:()=>[523,659,784,1046].forEach((f,i)=>beep(f,0.25,'triangle',0.05,i*0.12)),end:()=>[880,660,880].forEach((f,i)=>beep(f,0.3,'sine',0.06,i*0.25)),portal:()=>beep(320,0.35,'sine',0.04)}
+export const sfx = {
+  tap: () => beep(720, 0.08),
+  done: () => {
+    beep(660, 0.1)
+    beep(880, 0.16, 'sine', 0.05, 0.09)
+  },
+  up: () => [523, 659, 784, 1046].forEach((f, i) => beep(f, 0.25, 'triangle', 0.05, i * 0.12)),
+  end: () => [880, 660, 880].forEach((f, i) => beep(f, 0.3, 'sine', 0.06, i * 0.25)),
+  portal: () => beep(320, 0.35, 'sine', 0.04),
+  pour: () => {
+    if (!fxState.sound) return
+    const freqs = [380, 440, 520, 600, 720, 840, 960]
+    freqs.forEach((f, i) => beep(f + Math.random() * 60, 0.07, 'sine', 0.035, i * 0.06))
+  },
+  chime: () => {
+    if (!fxState.sound) return
+    ;[659, 784, 987, 1318].forEach((f, i) => beep(f, 0.45, 'triangle', 0.03, i * 0.09))
+  },
+  page: () => {
+    if (!fxState.sound) return
+    beep(280, 0.06, 'triangle', 0.02)
+    beep(340, 0.08, 'sine', 0.02, 0.04)
+  },
+  coin: () => {
+    if (!fxState.sound) return
+    beep(987, 0.08, 'sine', 0.05)
+    beep(1318, 0.14, 'triangle', 0.05, 0.06)
+  },
+  spin: () => {
+    if (!fxState.sound) return
+    beep(440, 0.04, 'triangle', 0.02)
+  },
+}
 export function burst(x:number,y:number,color='#e9c8ff',n=14,big=false){
   if(fxState.reduce)return
   for(let i=0;i<n;i++){

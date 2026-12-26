@@ -430,24 +430,29 @@ export default function App() {
       )}
 
       <nav className="dock" aria-label="ناوبری اصلی">
-        {st.shortcuts.slice(0, 4).map((id: string) => {
-          const v = SECTIONS[id]
-          return (
-            v && (
-              <button
-                key={id}
-                onClick={e => {
-                  burst(e.clientX, e.clientY)
-                  open(GROUP_OF(id), id, e)
-                }}
-              >
-                <span>{v.ic}</span>
-                <small>{lang === 'en' ? v.en : v.fa}</small>
-              </button>
-            )
-          )
-        })}
-        <button onClick={() => setMenu(true)}>
+        {[
+          { id: 'today', fa: 'امروز', en: 'Today', ic: '📅' },
+          { id: 'goals', fa: 'برنامه‌ها', en: 'Plans', ic: '🧭' },
+          { id: 'health', fa: 'سلامتی', en: 'Health', ic: '💧' },
+          { id: 'finance', fa: 'مالی', en: 'Finance', ic: '💰' },
+          { id: 'events', fa: 'خانواده', en: 'Family', ic: '🎂' },
+          { id: 'library', fa: 'کتابخانه', en: 'Library', ic: '📚' },
+          { id: 'journal', fa: 'روزنوشت', en: 'Journal', ic: '📓' },
+        ].map(tab => (
+          <button
+            key={tab.id}
+            type="button"
+            className="dock-item-btn"
+            onClick={e => {
+              burst(e.clientX, e.clientY)
+              open(GROUP_OF(tab.id), tab.id, e)
+            }}
+          >
+            <span>{tab.ic}</span>
+            <small>{lang === 'en' ? tab.en : tab.fa}</small>
+          </button>
+        ))}
+        <button type="button" className="dock-item-btn" onClick={() => setMenu(true)}>
           <span>✨</span>
           <small>{lang === 'en' ? 'All' : 'همه'}</small>
         </button>
