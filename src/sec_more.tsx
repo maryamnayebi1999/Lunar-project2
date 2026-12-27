@@ -14,6 +14,7 @@ import { setNoise, noiseKind, setNoiseVol } from './noise'
 import { parseFin, parseAmount, CAT_LIST, parseAssistant } from './parse'
 import { extractShoppingFromMeals, smartFinanceInsights, smartLibraryInsights } from './smart'
 import { TRACKS, playSynth, playRadio, toggleMusic, pauseMusic, toggleMinMusic, closeMusic, setMusicVolume, setSleepTimer, useMusic, musicState } from './music'
+import { CloudAccountCard } from './CloudAccountCard'
 
 export function Library() {
   const [s, up] = useLunar()
@@ -1231,6 +1232,7 @@ export function Settings() {
 
   return (
     <>
+      <CloudAccountCard />
       <Card title="ظاهر و تجربه">
         <small>چیدمان خانه</small>
         <Chips opts={[['glass', 'داشبورد شیشه‌ای'], ['room', 'اتاق جادویی']]} val={st.layout} on={v => set({ layout: v })} />

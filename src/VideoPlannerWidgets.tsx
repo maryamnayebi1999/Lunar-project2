@@ -1,426 +1,399 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useMemo, useEffect } from 'react'
+import {
+  Flag,
+  Plus,
+  Check,
+  RotateCcw,
+  Plane,
+  Coins,
+  Sparkles,
+  Cake,
+  Droplets,
+  Sprout,
+  Clock,
+  Footprints,
+  ChevronLeft,
+  Compass,
+  CalendarHeart,
+  Flower2,
+  Grid3x3,
+  Trash2,
+  ArrowRightLeft,
+  Timer,
+  Play,
+  Pause,
+  BookOpen,
+  Wallet,
+  Bell,
+  Undo2,
+  NotebookPen,
+} from 'lucide-react'
 import { useLunar, gain } from './store'
 import { fa, todayIso } from './jalali'
-import { sfx, burst, floatEmoji, confetti } from './fx'
+import { sfx, burst, floatEmoji, confetti, emitToast } from './fx'
+import {
+  DEFAULT_PLANNER_WIDGETS,
+  FlowerKind,
+  FocusFlower,
+  formatMinutesRange,
+  PlannerWidgetsState,
+  computeHourlyOccupancy,
+  formatTimerMmSs,
+  SavingsJar,
+  UpcomingBill,
+} from './plannerDefaults'
+
+function getPlanner(s: any): PlannerWidgetsState {
+  return s?.planner || DEFAULT_PLANNER_WIDGETS()
+}
 
 /* ========================================================
-   1. Goal Mountain Summit Tracker (Video 00:15 - 00:17)
-   "برنامه‌ها / قدم‌به‌قدم تا هدف"
+   1. Goal Mountain Summit Tracker (Persisted to s.planner)
    ======================================================== */
 export function GoalMountainSummitWidget({ onOpenGoals }: { onOpenGoals?: () => void }) {
-  const [activeGoalIndex, setActiveGoalIndex] = useState(0)
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const goals = p.summitGoals?.length ? p.summitGoals : DEFAULT_PLANNER_WIDGETS().summitGoals
+  const activeIdx = Math.min(Math.max(0, p.activeSummitIndex || 0), goals.length - 1)
+  const curGoal = goals[activeIdx]
+
   const [newStepText, setNewStepText] = useState('')
   const [showAddStep, setShowAddStep] = useState(false)
 
-  const goals = [
-    {
-      id: 'marathon',
-      title: 'دویدن نیمه‌ماراتن (هدف‌های ۱۴۰۵)',
-      category: 'تندرستی و استقامت',
-      summitDays: 251,
-      peakIcon: '🏃‍♀️',
-      steps: [
-        { id: 1, text: 'برای مسابقه ثبت‌نام کن', done: true },
-        { id: 2, text: 'مسیر تمرین را تا اینجا برو', done: true },
-        { id: 3, text: '۵۰ کیلومتر دو در ماه', done: true },
-        { id: 4, text: 'مسیر اصلی را تمرین کن', done: false },
-        { id: 5, text: 'روز مسابقه و فتح قله', done: false },
-      ],
-      camps: [
-        { label: '۲۹۱ روز پیش: تصمیم اولیه', alt: 25 },
-        { label: '۲۷۱ روز: صندوق تجهیزات', alt: 50 },
-        { label: '۲۵۱ روز: تمرین استقامتی', alt: 75 },
-      ],
-    },
-    {
-      id: 'phd2028',
-      title: 'پذیرش PhD بیومدیکال اروپا ۲۰۲۸',
-      category: 'پژوهش و آینده',
-      summitDays: 480,
-      peakIcon: '🎓',
-      steps: [
-        { id: 1, text: 'نهایی‌سازی پروپوزال سلول‌های بنیادی', done: true },
-        { id: 2, text: 'آزمون تخصصی زبان و نمره هدف', done: true },
-        { id: 3, text: 'ارسال مقاله به ژورنال بین‌المللی', done: false },
-        { id: 4, text: 'مکاتبه با ۳ استاد راهنما', done: false },
-        { id: 5, text: 'پذیرش رسمی و اخذ ویزا', done: false },
-      ],
-      camps: [
-        { label: 'پایگاه ۱: رزومه علمی', alt: 30 },
-        { label: 'پایگاه ۲: مقاله پژوهشی', alt: 60 },
-        { label: 'پایگاه ۳: مصاحبه دانشگاه', alt: 85 },
-      ],
-    },
-  ]
+  const doneCount = curGoal.steps.filter(st => st.done).length
+  const totalSteps = Math.max(1, curGoal.steps.length)
+  const progressPct = Math.round((doneCount / totalSteps) * 100)
 
-  const curGoal = goals[activeGoalIndex]
-  const [stepsState, setStepsState] = useState(curGoal.steps)
-
-  useEffect(() => {
-    setStepsState(goals[activeGoalIndex].steps)
-  }, [activeGoalIndex])
+  const switchGoal = () => {
+    sfx.tap()
+    up(d => {
+      const nextIdx = ((d.planner?.activeSummitIndex || 0) + 1) % goals.length
+      d.planner.activeSummitIndex = nextIdx
+    })
+  }
 
   const toggleStep = (stepId: number, e: any) => {
-    setStepsState(prev =>
-      prev.map(s => {
-        if (s.id === stepId) {
-          const willBe = !s.done
-          if (willBe) {
-            sfx.done()
-            burst(e.clientX || 200, e.clientY || 200, '#ffd978', 16)
-            gain(20)
-          } else {
-            sfx.tap()
-          }
-          return { ...s, done: willBe }
-        }
-        return s
-      })
-    )
+    let willBe = false
+    up(d => {
+      const g = d.planner.summitGoals[activeIdx]
+      const target = g?.steps.find((st: any) => st.id === stepId)
+      if (!target) return
+      willBe = !target.done
+      target.done = willBe
+    })
+    if (willBe) {
+      sfx.done()
+      burst(e.clientX || 240, e.clientY || 240, curGoal.accent || '#ffd978', 16)
+      gain(15, 3)
+    } else {
+      sfx.tap()
+    }
   }
 
   const handleAddStep = (e: any) => {
     e.preventDefault()
     if (!newStepText.trim()) return
-    const newS = { id: Date.now(), text: newStepText.trim(), done: false }
-    setStepsState([...stepsState, newS])
+    up(d => {
+      const g = d.planner.summitGoals[activeIdx]
+      g.steps.push({ id: Date.now(), text: newStepText.trim(), done: false })
+    })
     setNewStepText('')
     setShowAddStep(false)
     sfx.tap()
   }
 
-  const doneCount = stepsState.filter(s => s.done).length
-  const progressPct = Math.round((doneCount / Math.max(1, stepsState.length)) * 100)
+  const trailLen = 210
+  const dashOffset = trailLen - (trailLen * progressPct) / 100
 
   return (
-    <div className="glass mountain-summit-card">
-      <div className="row between" style={{ marginBottom: 10 }}>
+    <section className="glass vcard mountain-summit-card">
+      <div className="vcard-head">
         <div>
-          <b className="card-kicker">برنامه‌ها — قدم‌به‌قدم تا هدف</b>
-          <h3 className="mountain-goal-title">{curGoal.title}</h3>
+          <span className="vcard-eyebrow">
+            <Flag size={13} />
+            <span>نقشهٔ فتح قله</span>
+          </span>
+          <h3 className="vcard-title">{curGoal.title}</h3>
+          <div className="meta-line">
+            <span>{curGoal.category}</span>
+            <span className="sep">·</span>
+            <span>هدف: {curGoal.targetDate}</span>
+          </div>
         </div>
-        <div className="row" style={{ gap: 6 }}>
-          <button
-            type="button"
-            className="chip sm"
-            onClick={() => setActiveGoalIndex(i => (i === 0 ? 1 : 0))}
-          >
-            تغییر هدف ⟲
+        <div className="vcard-actions">
+          <button type="button" className="btn sm ghost" onClick={switchGoal} title="تغییر قله">
+            <ArrowRightLeft size={14} />
+            <span>هدف بعدی</span>
           </button>
-          <button type="button" className="iconbtn" onClick={onOpenGoals}>
-            همه اهداف ←
-          </button>
+          {onOpenGoals && (
+            <button type="button" className="iconbtn" onClick={onOpenGoals}>
+              <span>همه</span>
+              <ChevronLeft size={14} />
+            </button>
+          )}
         </div>
       </div>
 
       <div className="mountain-stage-wrap">
-        {/* Mountain Panorama SVG */}
-        <svg viewBox="0 0 460 170" className="mountain-svg" aria-hidden="true">
+        <svg viewBox="0 0 460 165" className="mountain-svg" aria-hidden="true">
           <defs>
-            <linearGradient id="mtnGrad1" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#4f46e5" />
-              <stop offset="60%" stopColor="#2e1065" />
+            <linearGradient id="mtnSkyV2" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1e1b4b" />
+              <stop offset="100%" stopColor="#3b2667" stopOpacity="0.4" />
+            </linearGradient>
+            <linearGradient id="mtnPeakV2" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={curGoal.accent || '#a78bfa'} />
+              <stop offset="55%" stopColor="#312e81" />
               <stop offset="100%" stopColor="#0f172a" />
             </linearGradient>
-            <linearGradient id="mtnSnow" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id="mtnSnowV2" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="100%" stopColor="#c7d2fe" />
-            </linearGradient>
-            <linearGradient id="skyTrail" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.4" />
-              <stop offset="100%" stopColor="#fbbf24" stopOpacity="1" />
+              <stop offset="100%" stopColor="#e0e7ff" />
             </linearGradient>
           </defs>
-
-          {/* Distant Hills */}
-          <path d="M 0 170 L 60 110 L 150 145 L 240 90 L 360 150 L 460 100 L 460 170 Z" fill="#1e1b4b" opacity="0.6" />
-
-          {/* Majestic Summit Peak */}
-          <path d="M 40 170 L 220 30 L 420 170 Z" fill="url(#mtnGrad1)" />
-          {/* Snowy Peak Cap */}
-          <path d="M 185 58 L 220 30 L 255 58 L 235 68 L 220 62 L 205 70 Z" fill="url(#mtnSnow)" />
-
-          {/* Elevation Trail Line */}
+          <rect width="460" height="165" fill="url(#mtnSkyV2)" rx="14" />
+          {/* Ambient stars */}
+          <circle cx="58" cy="30" r="1.4" fill="#fff" opacity="0.7" />
+          <circle cx="110" cy="48" r="1" fill="#fde68a" opacity="0.6" />
+          <circle cx="342" cy="28" r="1.5" fill="#fff" opacity="0.75" />
+          <circle cx="406" cy="54" r="1.2" fill="#e9d5ff" opacity="0.65" />
+          {/* Far mountain silhouettes */}
+          <path d="M 0 165 L 88 94 L 166 140 L 298 86 L 392 138 L 460 100 L 460 165 Z" fill="#1e1b4b" opacity="0.65" />
+          {/* Hero peak */}
+          <path d="M 38 165 L 228 24 L 422 165 Z" fill="url(#mtnPeakV2)" />
+          <path d="M 228 24 L 315 165 L 422 165 Z" fill="#0f172a" opacity="0.28" />
+          {/* Snow cap */}
+          <path d="M 190 52 L 228 24 L 266 52 L 245 62 L 228 54 L 210 64 Z" fill="url(#mtnSnowV2)" />
+          {/* Base dashed path */}
+          <path d="M 76 154 Q 140 132 168 104 T 228 38" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="3" strokeDasharray="5 5" />
+          {/* Active lit trail */}
           <path
-            d="M 60 160 Q 120 140 160 110 T 220 40"
+            d="M 76 154 Q 140 132 168 104 T 228 38"
             fill="none"
-            stroke="url(#skyTrail)"
-            strokeWidth="3"
-            strokeDasharray="5,4"
+            stroke="#fbbf24"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+            strokeDasharray={trailLen}
+            strokeDashoffset={dashOffset}
+            style={{ transition: 'stroke-dashoffset 0.7s cubic-bezier(.22,1,.36,1)' }}
           />
-
-          {/* Camps along the trail */}
-          <circle cx="95" cy="148" r="5" fill="#38bdf8" />
-          <circle cx="150" cy="116" r="5" fill="#a855f7" />
-          <circle cx="188" cy="80" r="5" fill="#f472b6" />
-
+          {/* Dynamic camp nodes */}
+          {[
+            { cx: 108, cy: 140, th: 25 },
+            { cx: 156, cy: 112, th: 50 },
+            { cx: 194, cy: 76, th: 75 },
+          ].map((c, idx) => (
+            <circle
+              key={idx}
+              cx={c.cx}
+              cy={c.cy}
+              r={progressPct >= c.th ? 5.5 : 4}
+              fill={progressPct >= c.th ? '#fbbf24' : 'rgba(255,255,255,0.35)'}
+              stroke="#0f172a"
+              strokeWidth="1.5"
+            />
+          ))}
           {/* Summit Flag */}
-          <line x1="220" y1="36" x2="220" y2="14" stroke="#fbbf24" strokeWidth="2.5" />
-          <polygon points="220,14 246,21 220,28" fill="#fbbf24" />
-          <circle cx="220" cy="14" r="3.5" fill="#fff" />
+          <line x1="228" y1="32" x2="228" y2="10" stroke="#fbbf24" strokeWidth="2.5" strokeLinecap="round" />
+          <polygon points="228,10 256,17 228,24" fill="#fbbf24" />
         </svg>
 
-        {/* Floating Summit Badge */}
         <div className="summit-elevation-badge">
-          <span className="badge-flag">🚩 {curGoal.peakIcon}</span>
-          <span className="badge-text num">{fa(progressPct)}٪ فتح شده</span>
+          <span className="num">{fa(progressPct)}٪</span>
+          <small>فتح‌شده</small>
         </div>
       </div>
 
-      {/* Checklist to Summit */}
       <div className="summit-checklist">
-        {stepsState.map((step, idx) => (
-          <div
+        {curGoal.steps.map((step, idx) => (
+          <button
             key={step.id}
+            type="button"
             className={'summit-step-row' + (step.done ? ' done' : '')}
             onClick={e => toggleStep(step.id, e)}
           >
-            <button type="button" className={'tick' + (step.done ? ' on' : '')}>
-              {step.done ? '✓' : ''}
-            </button>
+            <span className={'tick' + (step.done ? ' on' : '')}>
+              {step.done && <Check size={12} strokeWidth={3} />}
+            </span>
             <span className="step-num num">{fa(idx + 1)}.</span>
             <span className="step-text ell grow">{step.text}</span>
-          </div>
+          </button>
         ))}
       </div>
 
-      {/* Add Step Action */}
       {showAddStep ? (
-        <form onSubmit={handleAddStep} className="row add-step-form" style={{ marginTop: 8 }}>
+        <form onSubmit={handleAddStep} className="row" style={{ marginTop: 10, gap: 6 }}>
           <input
             type="text"
             className="inp sm grow"
-            placeholder="عنوان گام جدید برای رسیدن به قله..."
+            placeholder="گام تازه تا قله…"
             value={newStepText}
             onChange={e => setNewStepText(e.target.value)}
             autoFocus
           />
-          <button type="submit" className="btn sm aibtn">
-            ثبت گام
-          </button>
-          <button type="button" className="btn sm ghost" onClick={() => setShowAddStep(false)}>
-            انصراف
-          </button>
+          <button type="submit" className="btn sm">ثبت</button>
+          <button type="button" className="btn sm ghost" onClick={() => setShowAddStep(false)}>لغو</button>
         </form>
       ) : (
         <div className="row between" style={{ marginTop: 10 }}>
-          <button
-            type="button"
-            className="btn sm ghost"
-            onClick={() => setShowAddStep(true)}
-          >
-            + افزودن گام
+          <button type="button" className="btn sm ghost" onClick={() => setShowAddStep(true)}>
+            <Plus size={14} />
+            <span>افزودن گام</span>
           </button>
           <small className="num gold">
-            {fa(doneCount)} از {fa(stepsState.length)} گام انجام شد
+            {fa(doneCount)} از {fa(curGoal.steps.length)} گام
           </small>
         </div>
       )}
-    </div>
+    </section>
   )
 }
 
 /* ========================================================
-   2. 3D Flippable Travel & Packing Cards (Video 00:18 - 00:21)
-   "سفرها و رویدادها / کارت سفر رو برگردون"
+   2. 3D Flippable Travel & Packing Cards (Persisted)
    ======================================================== */
-export function TravelPackingCardsWidget() {
-  const [trips, setTrips] = useState([
-    {
-      id: 'gilan',
-      destination: 'سفر به گیلان',
-      date: '۲۲ دی',
-      daysLeft: 23,
-      coverColor: 'linear-gradient(135deg, #0d9488 0%, #115e59 100%)',
-      sceneIcon: '🌊',
-      flipped: false,
-      luggage: [
-        { id: 1, item: 'خرید بلیت رفت و برگشت', packed: true },
-        { id: 2, item: 'برداشتن کلاه آفتابی و عینک', packed: true },
-        { id: 3, item: 'برداشتن لباس شنا و حوله', packed: true },
-        { id: 4, item: 'دانلود نقشه آفلاین جاده', packed: true },
-        { id: 5, item: 'آماده کردن کیف و دوربین', packed: false },
-        { id: 6, item: 'چک کردن رزرو اقامتگاه', packed: false },
-      ],
-    },
-    {
-      id: 'wedding',
-      destination: 'عروسی ثنا',
-      date: '۱۹ بهمن',
-      daysLeft: 50,
-      coverColor: 'linear-gradient(135deg, #ec4899 0%, #9d174d 100%)',
-      sceneIcon: '🏰',
-      flipped: false,
-      luggage: [
-        { id: 1, item: 'پرو و آماده‌سازی لباس مجلسی', packed: true },
-        { id: 2, item: 'هماهنگی آرایشگاه و میکاپ', packed: true },
-        { id: 3, item: 'خرید کادوی عروسی', packed: false },
-        { id: 4, item: 'کفش پاشنه‌دار و اکسسوری', packed: false },
-      ],
-    },
-  ])
+const TRAVEL_THEMES: Record<string, { bg: string; wave: string; accent: string }> = {
+  coast: { bg: 'linear-gradient(145deg, #0f766e 0%, #115e59 55%, #134e4a 100%)', wave: '#5eead4', accent: '#99f6e4' },
+  rose: { bg: 'linear-gradient(145deg, #be185d 0%, #9d174d 55%, #500724 100%)', wave: '#f9a8d4', accent: '#fbcfe8' },
+  alpine: { bg: 'linear-gradient(145deg, #3730a3 0%, #312e81 60%, #1e1b4b 100%)', wave: '#c7d2fe', accent: '#e0e7ff' },
+  city: { bg: 'linear-gradient(145deg, #6d28d9 0%, #4c1d95 60%, #2e1065 100%)', wave: '#d8b4fe', accent: '#f3e8ff' },
+}
 
+export function TravelPackingCardsWidget() {
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const trips = p.travelCards?.length ? p.travelCards : DEFAULT_PLANNER_WIDGETS().travelCards
+  const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({})
   const [newLuggageItem, setNewLuggageItem] = useState('')
   const [activeAddId, setActiveAddId] = useState<string | null>(null)
 
-  const flipCard = (tripId: string) => {
-    sfx.tap()
-    setTrips(prev =>
-      prev.map(t => (t.id === tripId ? { ...t, flipped: !t.flipped } : t))
-    )
+  const flipCard = (id: string) => {
+    sfx.page()
+    setFlippedIds(prev => ({ ...prev, [id]: !prev[id] }))
   }
 
   const toggleLuggage = (tripId: string, itemId: number, e: any) => {
     e.stopPropagation()
-    setTrips(prev =>
-      prev.map(t => {
-        if (t.id !== tripId) return t
-        const updated = t.luggage.map(l => {
-          if (l.id === itemId) {
-            const willBe = !l.packed
-            if (willBe) {
-              sfx.done()
-              burst(e.clientX || 200, e.clientY || 200, '#38bdf8', 12)
-            } else {
-              sfx.tap()
-            }
-            return { ...l, packed: willBe }
-          }
-          return l
-        })
-        return { ...t, luggage: updated }
-      })
-    )
+    let packedNow = false
+    up(d => {
+      const tr = d.planner.travelCards.find((x: any) => x.id === tripId)
+      const it = tr?.luggage.find((l: any) => l.id === itemId)
+      if (!it) return
+      packedNow = !it.packed
+      it.packed = packedNow
+    })
+    if (packedNow) {
+      sfx.done()
+      burst(e.clientX || 200, e.clientY || 200, '#5eead4', 12)
+    } else {
+      sfx.tap()
+    }
   }
 
   const addLuggageItem = (tripId: string, e: any) => {
     e.preventDefault()
     if (!newLuggageItem.trim()) return
-    setTrips(prev =>
-      prev.map(t => {
-        if (t.id !== tripId) return t
-        return {
-          ...t,
-          luggage: [
-            ...t.luggage,
-            { id: Date.now(), item: newLuggageItem.trim(), packed: false },
-          ],
-        }
-      })
-    )
+    up(d => {
+      const tr = d.planner.travelCards.find((x: any) => x.id === tripId)
+      if (tr) tr.luggage.push({ id: Date.now(), item: newLuggageItem.trim(), packed: false })
+    })
     setNewLuggageItem('')
     setActiveAddId(null)
     sfx.tap()
   }
 
   return (
-    <div className="glass travel-packing-card">
-      <div className="row between" style={{ marginBottom: 12 }}>
+    <section className="glass vcard travel-packing-card">
+      <div className="vcard-head">
         <div>
-          <b className="card-kicker">سفرها و رویدادها (Travel & Events)</b>
-          <small style={{ display: 'block' }}>کارت سفر را برگردان تا فهرست چمدان را ببینی</small>
+          <span className="vcard-eyebrow">
+            <Plane size={13} />
+            <span>سفرها و رویدادها</span>
+          </span>
+          <h3 className="vcard-title">کارت‌های چمدان هوشمند</h3>
+          <small style={{ opacity: 0.78 }}>روی هر کارت بزن تا فهرست وسایل باز شود</small>
         </div>
-        <span className="travel-header-badge">✈️ چمدان هوشمند</span>
       </div>
 
       <div className="travel-cards-grid">
         {trips.map(trip => {
+          const isFlipped = !!flippedIds[trip.id]
+          const pal = TRAVEL_THEMES[trip.theme] || TRAVEL_THEMES.coast
           const total = trip.luggage.length
           const packedCount = trip.luggage.filter(l => l.packed).length
           const pct = Math.round((packedCount / Math.max(1, total)) * 100)
-          const allPacked = total > 0 && packedCount === total
 
           return (
-            <div
-              key={trip.id}
-              className={'flip-container' + (trip.flipped ? ' is-flipped' : '')}
-            >
+            <div key={trip.id} className={'flip-container' + (isFlipped ? ' is-flipped' : '')}>
               <div className="flipper">
-                {/* Front Side: Postcard Cover */}
-                <div
-                  className="card-front"
-                  style={{ background: trip.coverColor }}
-                  onClick={() => flipCard(trip.id)}
-                >
-                  <div className="stamp-badge">
-                    <span>💌</span>
-                  </div>
-                  <div className="card-scene-icon">{trip.sceneIcon}</div>
-                  <div className="card-front-info">
+                <div className="card-front" style={{ background: pal.bg }} onClick={() => flipCard(trip.id)}>
+                  <svg viewBox="0 0 260 120" className="postcard-art" aria-hidden="true">
+                    <circle cx="205" cy="34" r="22" fill={pal.accent} opacity="0.22" />
+                    <path d="M0 92 Q65 66 130 88 T260 76 L260 120 L0 120 Z" fill={pal.wave} opacity="0.22" />
+                    <path d="M0 104 Q75 84 150 100 T260 92 L260 120 L0 120 Z" fill={pal.wave} opacity="0.34" />
+                  </svg>
+                  <div className="postcard-top">
                     <span className="trip-date num">{trip.date}</span>
+                    <Compass size={18} style={{ opacity: 0.85 }} />
+                  </div>
+                  <div className="postcard-bottom">
                     <h4 className="trip-dest">{trip.destination}</h4>
-                    <div className="trip-countdown-pill num">
-                      {fa(trip.daysLeft)} روز مانده ↺
+                    <div className="meta-line" style={{ color: pal.accent }}>
+                      <span className="num">{fa(trip.daysLeft)} روز مانده</span>
+                      <span className="sep">·</span>
+                      <span className="num">{fa(pct)}٪ آماده</span>
                     </div>
                   </div>
                 </div>
 
-                {/* Back Side: Luggage Packing Checklist */}
                 <div className="card-back" onClick={e => e.stopPropagation()}>
                   <div className="row between back-header">
-                    <div>
+                    <div className="grow">
                       <b className="ell">{trip.destination}</b>
-                      <small className="num">
-                        {fa(packedCount)} از {fa(total)} آماده ({fa(pct)}٪)
+                      <small className="num" style={{ display: 'block', opacity: 0.78 }}>
+                        {fa(packedCount)} از {fa(total)} آماده
                       </small>
                     </div>
-                    <button
-                      type="button"
-                      className="iconbtn sm"
-                      onClick={() => flipCard(trip.id)}
-                      title="برگشت به کارت"
-                    >
-                      ↺ برگشت
+                    <button type="button" className="iconbtn sm" onClick={() => flipCard(trip.id)}>
+                      <RotateCcw size={13} />
+                      <span>برگشت</span>
                     </button>
                   </div>
 
                   <div className="luggage-list">
                     {trip.luggage.map(item => (
-                      <div
+                      <button
                         key={item.id}
+                        type="button"
                         className={'luggage-row' + (item.packed ? ' packed' : '')}
                         onClick={e => toggleLuggage(trip.id, item.id, e)}
                       >
-                        <button type="button" className={'tick sm' + (item.packed ? ' on' : '')}>
-                          {item.packed ? '✓' : ''}
-                        </button>
+                        <span className={'tick sm' + (item.packed ? ' on' : '')}>
+                          {item.packed && <Check size={11} strokeWidth={3} />}
+                        </span>
                         <span className="luggage-text ell grow">{item.item}</span>
-                      </div>
+                      </button>
                     ))}
                   </div>
 
                   {activeAddId === trip.id ? (
-                    <form onSubmit={e => addLuggageItem(trip.id, e)} className="row luggage-add-form">
+                    <form onSubmit={e => addLuggageItem(trip.id, e)} className="row" style={{ gap: 5, marginTop: 6 }}>
                       <input
                         type="text"
                         className="inp sm grow"
-                        placeholder="آیتم جدید چمدان..."
+                        placeholder="وسیله جدید…"
                         value={newLuggageItem}
                         onChange={e => setNewLuggageItem(e.target.value)}
                         autoFocus
                       />
-                      <button type="submit" className="btn sm aibtn">
-                        +
-                      </button>
-                      <button
-                        type="button"
-                        className="btn sm ghost"
-                        onClick={() => setActiveAddId(null)}
-                      >
-                        ✕
-                      </button>
+                      <button type="submit" className="btn sm">+</button>
+                      <button type="button" className="btn sm ghost" onClick={() => setActiveAddId(null)}>×</button>
                     </form>
                   ) : (
-                    <div className="row between back-footer">
-                      <button
-                        type="button"
-                        className="btn sm ghost"
-                        onClick={() => setActiveAddId(trip.id)}
-                      >
-                        + افزودن به چمدان
-                      </button>
-                      {allPacked && <span className="packed-ready-tag">آماده شد ✓</span>}
-                    </div>
+                    <button type="button" className="btn sm ghost" style={{ marginTop: 6 }} onClick={() => setActiveAddId(trip.id)}>
+                      <Plus size={13} />
+                      <span>افزودن به چمدان</span>
+                    </button>
                   )}
                 </div>
               </div>
@@ -428,168 +401,253 @@ export function TravelPackingCardsWidget() {
           )
         })}
       </div>
-    </div>
+    </section>
   )
 }
 
 /* ========================================================
-   3. Interactive Emergency Piggy Bank (Video 00:03, 00:27 - 00:30)
-   "صندوق روز مبادا - قلکت رو پر کن"
+   3. Multi-Jar Savings & Upcoming Bills (Llena el frasco + Pagos)
    ======================================================== */
 export function EmergencyPiggyBankWidget({ onOpenFinance }: { onOpenFinance?: () => void }) {
-  const [savedAmount, setSavedAmount] = useState(56900000)
-  const targetAmount = 60000000
-  const daysLeft = 34
-  const [coinAnimating, setCoinAnimating] = useState(false)
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const def = DEFAULT_PLANNER_WIDGETS()
+  const jars: SavingsJar[] = p.savingsJars?.length ? p.savingsJars : def.savingsJars
+  const bills: UpcomingBill[] = p.upcomingBills?.length ? p.upcomingBills : def.upcomingBills
+  const [selectedJarId, setSelectedJarId] = useState<string>(jars[0]?.id || 'emergency')
+  const [droppingJarId, setDroppingJarId] = useState<string | null>(null)
 
-  const pct = Math.min(120, Math.round((savedAmount / targetAmount) * 100))
-  const isGoalReached = savedAmount >= targetAmount
+  const activeJar = jars.find(j => j.id === selectedJarId) || jars[0]
+  const activePct = Math.min(120, Math.round((activeJar.saved / Math.max(1, activeJar.target)) * 100))
 
-  const addDeposit = (amount: number, e: any) => {
-    const nextVal = savedAmount + amount
-    setSavedAmount(nextVal)
-    setCoinAnimating(true)
-    setTimeout(() => setCoinAnimating(false), 800)
-
+  const depositToJar = (jarId: string, amount: number, e: any) => {
+    const cur = jars.find(j => j.id === jarId) || activeJar
+    const prev = cur.saved
+    const nextVal = prev + amount
+    setSelectedJarId(jarId)
+    up(d => {
+      const targetJar = d.planner.savingsJars?.find((x: any) => x.id === jarId)
+      if (targetJar) {
+        targetJar.saved = Math.max(0, nextVal)
+        targetJar.lastDeposit = amount
+      }
+      if (jarId === 'emergency' && d.planner.piggy) {
+        d.planner.piggy.saved = Math.max(0, nextVal)
+        d.planner.piggy.deposits = [
+          { id: Date.now(), amount, date: 'امروز' },
+          ...(d.planner.piggy.deposits || []).slice(0, 5),
+        ]
+      }
+    })
+    setDroppingJarId(jarId)
+    window.setTimeout(() => setDroppingJarId(prevId => (prevId === jarId ? null : prevId)), 700)
     sfx.coin()
     const rect = e.currentTarget?.getBoundingClientRect?.()
     const x = e.clientX || (rect ? rect.left + rect.width / 2 : 200)
     const y = e.clientY || (rect ? rect.top + rect.height / 2 : 200)
-
-    burst(x, y, '#ffd700', 16)
-    floatEmoji(x, y, '🪙', 4)
-    gain(10)
-
-    if (nextVal >= targetAmount && savedAmount < targetAmount) {
+    burst(x, y, cur.color || '#fbbf24', 16)
+    floatEmoji(x, y, '🪙', 3)
+    gain(10, 2)
+    if (nextVal >= cur.target && prev < cur.target) {
       confetti()
+      emitToast('هدف شیشهٔ پس‌انداز کامل شد!', cur.title, 'trophy')
     }
   }
 
+  const undoLastDeposit = () => {
+    const amt = activeJar.lastDeposit || 0
+    if (!amt) return
+    up(d => {
+      const targetJar = d.planner.savingsJars?.find((x: any) => x.id === activeJar.id)
+      if (targetJar) {
+        targetJar.saved = Math.max(0, targetJar.saved - amt)
+        targetJar.lastDeposit = 0
+      }
+      if (activeJar.id === 'emergency' && d.planner.piggy) {
+        d.planner.piggy.saved = Math.max(0, d.planner.piggy.saved - amt)
+      }
+    })
+    sfx.tap()
+  }
+
+  const toggleBill = (billId: number, e: any) => {
+    let becamePaid = false
+    up(d => {
+      const b = d.planner.upcomingBills?.find((x: any) => x.id === billId)
+      if (b) {
+        becamePaid = !b.paid
+        b.paid = becamePaid
+      }
+    })
+    if (becamePaid) {
+      sfx.done()
+      burst(e.clientX || 200, e.clientY || 200, '#34d399', 14)
+      gain(8)
+    } else {
+      sfx.tap()
+    }
+  }
+
+  const pendingBillsCount = bills.filter(b => !b.paid).length
+
   return (
-    <div className="glass piggy-bank-card">
-      <div className="row between" style={{ marginBottom: 8 }}>
+    <section className="glass vcard piggy-bank-card">
+      <div className="vcard-head">
         <div>
-          <b className="card-kicker">صندوق روز مبادا (Emergency Fund)</b>
-          <small style={{ display: 'block' }}>
-            {fa(daysLeft)} روز مانده تا هدف · ۳ بهمن
+          <span className="vcard-eyebrow">
+            <Coins size={13} />
+            <span>شیشه‌های پس‌انداز و مالی</span>
+          </span>
+          <h3 className="vcard-title">شیشه را پر کن</h3>
+          <small style={{ opacity: 0.78 }}>روی هر شیشه بزن یا سریع واریز کن</small>
+        </div>
+        <div className="vcard-actions">
+          {onOpenFinance && (
+            <button type="button" className="iconbtn" onClick={onOpenFinance}>
+              <span>جزئیات مالی</span>
+              <ChevronLeft size={14} />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Multi-Jar Cards Grid */}
+      <div className="multi-jars-grid">
+        {jars.map(jar => {
+          const pct = Math.min(100, Math.round((jar.saved / Math.max(1, jar.target)) * 100))
+          const isSelected = jar.id === activeJar.id
+          const isDropping = droppingJarId === jar.id
+          return (
+            <div
+              key={jar.id}
+              className={'mini-jar-card' + (isSelected ? ' selected' : '')}
+              style={{ ['--jar-c' as any]: jar.color }}
+              onClick={() => {
+                setSelectedJarId(jar.id)
+                sfx.tap()
+              }}
+            >
+              <div className="jar-card-head">
+                <b className="jar-title-ell" title={jar.title}>{jar.title}</b>
+                <span className="jar-pct-pill num" style={{ color: jar.color, borderColor: `${jar.color}55` }}>
+                  {fa(pct)}٪
+                </span>
+              </div>
+
+              <div className="mini-jar-stage">
+                <div className="piggy-glass-jar compact">
+                  <div className="jar-lid" />
+                  <div className="jar-neck" />
+                  <div className="jar-body">
+                    <div
+                      className="jar-fill"
+                      style={{
+                        height: `${Math.min(94, Math.max(10, pct))}%`,
+                        background: `linear-gradient(180deg, ${jar.color}, ${jar.color}aa)`,
+                      }}
+                    />
+                    {isDropping && <span className="dropping-coin">🪙</span>}
+                  </div>
+                </div>
+                <div className="mini-jar-meta num">
+                  <strong>{fa((jar.saved / 1000000).toFixed(1))}M</strong>
+                  <small>از {fa((jar.target / 1000000).toFixed(1))}M</small>
+                  <span className="jar-deadline">{fa(jar.daysLeft)} روز مانده</span>
+                </div>
+              </div>
+            </div>
+          )
+        })}
+      </div>
+
+      {/* Active Jar Controls */}
+      <div className="active-jar-panel">
+        <div className="row between" style={{ marginBottom: 8, gap: 8, flexWrap: 'wrap' }}>
+          <div>
+            <b style={{ fontSize: 13 }}>{activeJar.title}</b>
+            <small className="num" style={{ display: 'block', opacity: 0.78 }}>
+              {fa(activeJar.saved.toLocaleString('fa-IR'))} از {fa(activeJar.target.toLocaleString('fa-IR'))} تومان ({fa(activePct)}٪)
+            </small>
+          </div>
+          {activeJar.lastDeposit ? (
+            <button type="button" className="btn sm ghost" onClick={undoLastDeposit} title="برگرداندن آخرین واریز">
+              <Undo2 size={13} />
+              <span>بازگشت</span>
+            </button>
+          ) : null}
+        </div>
+
+        <div className="piggy-deposit-buttons">
+          {[
+            { amount: 250000, label: '+۲۵۰ هزار' },
+            { amount: 500000, label: '+۵۰۰ هزار' },
+            { amount: 1500000, label: '+۱٫۵ میلیون' },
+          ].map(opt => (
+            <button key={opt.amount} type="button" className="btn sm" onClick={e => depositToJar(activeJar.id, opt.amount, e)}>
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Upcoming Bills / Pagos próximos */}
+      <div className="upcoming-bills-box">
+        <div className="row between" style={{ marginBottom: 8 }}>
+          <span className="vcard-eyebrow" style={{ marginBottom: 0 }}>
+            <Bell size={13} />
+            <span>پرداخت‌های پیش‌رو</span>
+          </span>
+          <small className="num" style={{ opacity: 0.78 }}>
+            {pendingBillsCount === 0 ? 'همه تسویه شد' : `${fa(pendingBillsCount)} مورد در انتظار`}
           </small>
         </div>
-        <div className="row" style={{ gap: 6 }}>
-          <span className="piggy-pct-tag num">{fa(pct)}٪</span>
-          <button type="button" className="iconbtn" onClick={onOpenFinance}>
-            مالی ←
-          </button>
-        </div>
-      </div>
 
-      <div className="piggy-jar-stage">
-        {/* Glass Jar Graphic */}
-        <div className="piggy-glass-jar">
-          <div className="jar-lid" />
-          <div className="jar-neck" />
-          <div className="jar-body">
-            {/* Coins Fill Liquid & Level */}
-            <div
-              className="jar-fill"
-              style={{ height: `${Math.min(94, Math.max(15, pct))}%` }}
-            >
-              <div className="coins-sparkle" />
-            </div>
-
-            {/* Floating / Dropping Coin */}
-            {coinAnimating && <div className="dropping-coin">🪙</div>}
-
-            {/* Golden Coins Pile inside */}
-            <div className="jar-coins-pile">
-              <span>🪙</span>
-              <span>🪙</span>
-              <span>🪙</span>
-              <span>🪙</span>
-            </div>
-
-            {/* Success Label if filled */}
-            {isGoalReached && (
-              <div className="jar-goal-reached">
-                <b>تکمیل شد!</b>
-                <small>به هدف پس‌انداز رسیدی 🎉</small>
+        <div className="bills-list">
+          {bills.map(bill => (
+            <div key={bill.id} className={'bill-row' + (bill.paid ? ' paid' : '')}>
+              <button
+                type="button"
+                className={'tick sm' + (bill.paid ? ' on' : '')}
+                onClick={e => toggleBill(bill.id, e)}
+                aria-label={bill.title}
+              >
+                {bill.paid && <Check size={11} strokeWidth={3} />}
+              </button>
+              <div className="grow" style={{ minWidth: 0 }}>
+                <b className="bill-title ell">{bill.title}</b>
+                <small className="num" style={{ opacity: 0.75 }}>
+                  {bill.paid ? 'پرداخت‌شده' : `سررسید تا ${fa(bill.dueDays)} روز دیگر`}
+                </small>
               </div>
-            )}
-          </div>
-        </div>
-
-        {/* Amount Display */}
-        <div className="piggy-amount-column">
-          <span className="amount-label">موجودی فعلی صندوق</span>
-          <div className="amount-display num">
-            <b>{fa(savedAmount.toLocaleString('fa-IR'))}</b>
-            <span className="unit">تومان</span>
-          </div>
-          <div className="meter thin" style={{ margin: '8px 0' }}>
-            <i style={{ width: `${Math.min(100, pct)}%` }} />
-          </div>
-          <div className="row between num" style={{ fontSize: 11.5, opacity: 0.85 }}>
-            <span>هدف: {fa(targetAmount.toLocaleString('fa-IR'))} تومان</span>
-            <span>{isGoalReached ? 'هدف رد شد ✓' : `${fa((targetAmount - savedAmount).toLocaleString('fa-IR'))} مانده`}</span>
-          </div>
+              <span className="bill-amount num">{fa(bill.amount.toLocaleString('fa-IR'))} ت</span>
+            </div>
+          ))}
         </div>
       </div>
-
-      {/* Quick Deposit Buttons */}
-      <div className="piggy-deposit-buttons">
-        <button
-          type="button"
-          className="btn sm aibtn deposit-btn"
-          onClick={e => addDeposit(250000, e)}
-        >
-          + ۲۵۰,۰۰۰ تومان
-        </button>
-        <button
-          type="button"
-          className="btn sm aibtn deposit-btn"
-          onClick={e => addDeposit(1000000, e)}
-        >
-          + ۱,۰۰۰,۰۰۰ تومان
-        </button>
-        <button
-          type="button"
-          className="btn sm aibtn deposit-btn"
-          onClick={e => addDeposit(2000000, e)}
-        >
-          + ۲,۰۰۰,۰۰۰ تومان
-        </button>
-      </div>
-    </div>
+    </section>
   )
 }
 
 /* ========================================================
-   4. House Chores Spinning Wheel (Video 00:05, 00:33 - 00:34)
-   "گردونه کارهای خانه / نوبت کیه؟"
+   4. House Chores Spinning Wheel (Persisted)
    ======================================================== */
+const WHEEL_PALETTE = ['#7c3aed', '#db2777', '#2563eb', '#059669', '#d97706', '#9333ea', '#0d9488', '#e11d48']
+
 export function ChoresWheelWidget() {
-  const chores = [
-    { text: 'شستن ماشین', color: '#6366f1' },
-    { text: 'جارو کشیدن', color: '#ec4899' },
-    { text: 'شستن لباس‌ها', color: '#3b82f6' },
-    { text: 'تمیز کردن حمام', color: '#10b981' },
-    { text: 'مرتب کردن پکیج', color: '#f59e0b' },
-    { text: 'خرید خانه', color: '#8b5cf6' },
-    { text: 'گردگیری', color: '#14b8a6' },
-    { text: 'تمیز کردن پنجره', color: '#f43f5e' },
-  ]
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const chores = p.chores?.length ? p.chores : DEFAULT_PLANNER_WIDGETS().chores
 
   const [rotation, setRotation] = useState(0)
   const [isSpinning, setIsSpinning] = useState(false)
-  const [selectedChore, setSelectedChore] = useState<string | null>(null)
+  const [newChore, setNewChore] = useState('')
 
   const spinWheel = () => {
-    if (isSpinning) return
+    if (isSpinning || !chores.length) return
     setIsSpinning(true)
-    setSelectedChore(null)
     sfx.spin()
 
-    // Random slices to spin
-    const fullSpins = 5 + Math.floor(Math.random() * 4) // 5 to 8 rotations
+    const fullSpins = 5 + Math.floor(Math.random() * 3)
     const sliceAngle = 360 / chores.length
     const targetSlice = Math.floor(Math.random() * chores.length)
     const extraAngle = targetSlice * sliceAngle + sliceAngle / 2
@@ -599,66 +657,77 @@ export function ChoresWheelWidget() {
 
     setTimeout(() => {
       setIsSpinning(false)
-      const normalizedAngle = (360 - (totalRotation % 360)) % 360
-      const winIndex = Math.floor(normalizedAngle / sliceAngle) % chores.length
+      const normalized = (360 - (totalRotation % 360)) % 360
+      const winIndex = Math.floor(normalized / sliceAngle) % chores.length
       const chosen = chores[winIndex].text
-      setSelectedChore(chosen)
+      up(d => {
+        d.planner.lastChore = chosen
+      })
       sfx.done()
-      burst(window.innerWidth / 2, window.innerHeight / 2, '#a855f7', 20)
+      burst(window.innerWidth / 2, window.innerHeight / 2, '#c084fc', 20)
       gain(5)
-    }, 3800)
+    }, 3600)
+  }
+
+  const addChore = (e: any) => {
+    e.preventDefault()
+    if (!newChore.trim() || chores.length >= 12) return
+    up(d => {
+      d.planner.chores.push({
+        text: newChore.trim().slice(0, 22),
+        color: WHEEL_PALETTE[d.planner.chores.length % WHEEL_PALETTE.length],
+      })
+    })
+    setNewChore('')
+    sfx.tap()
   }
 
   return (
-    <div className="glass chores-wheel-card">
-      <div className="row between" style={{ marginBottom: 8 }}>
+    <section className="glass vcard chores-wheel-card">
+      <div className="vcard-head">
         <div>
-          <b className="card-kicker">گردونهٔ کارهای خانه (Chores Wheel)</b>
-          <small style={{ display: 'block' }}>بگذار گردونه کار بعدی را منصفانه انتخاب کند!</small>
+          <span className="vcard-eyebrow">
+            <Sparkles size={13} />
+            <span>گردونهٔ انتخاب</span>
+          </span>
+          <h3 className="vcard-title">نوبت کدوم کاره؟</h3>
         </div>
-        <span className="wheel-badge">🎡 نوبت کیه؟</span>
+        <button type="button" className="btn sm" disabled={isSpinning} onClick={spinWheel}>
+          {isSpinning ? 'در حال چرخش…' : 'بچرخون'}
+        </button>
       </div>
 
       <div className="wheel-stage-wrap">
-        {/* Top Pointer Needle */}
-        <div className="wheel-needle" />
-
-        {/* Spinning Wheel */}
+        <div className="wheel-needle" aria-hidden="true" />
         <div
           className="wheel-disc"
           style={{
             transform: `rotate(${rotation}deg)`,
-            transition: isSpinning
-              ? 'transform 3.8s cubic-bezier(0.12, 0.8, 0.2, 1)'
-              : 'none',
+            transition: isSpinning ? 'transform 3.6s cubic-bezier(0.12, 0.82, 0.2, 1)' : 'none',
           }}
         >
           <svg viewBox="0 0 240 240" className="wheel-svg">
             {chores.map((chore, idx) => {
               const slice = 360 / chores.length
-              const startAngle = idx * slice
-              const endAngle = (idx + 1) * slice
-              const startRad = ((startAngle - 90) * Math.PI) / 180
-              const endRad = ((endAngle - 90) * Math.PI) / 180
-              const x1 = 120 + 115 * Math.cos(startRad)
-              const y1 = 120 + 115 * Math.sin(startRad)
-              const x2 = 120 + 115 * Math.cos(endRad)
-              const y2 = 120 + 115 * Math.sin(endRad)
-              const pathData = `M 120 120 L ${x1} ${y1} A 115 115 0 0 1 ${x2} ${y2} Z`
-
-              const midAngle = startAngle + slice / 2
+              const startRad = ((idx * slice - 90) * Math.PI) / 180
+              const endRad = (((idx + 1) * slice - 90) * Math.PI) / 180
+              const x1 = 120 + 114 * Math.cos(startRad)
+              const y1 = 120 + 114 * Math.sin(startRad)
+              const x2 = 120 + 114 * Math.cos(endRad)
+              const y2 = 120 + 114 * Math.sin(endRad)
+              const pathData = `M 120 120 L ${x1} ${y1} A 114 114 0 0 1 ${x2} ${y2} Z`
+              const midAngle = idx * slice + slice / 2
               const midRad = ((midAngle - 90) * Math.PI) / 180
-              const tx = 120 + 72 * Math.cos(midRad)
-              const ty = 120 + 72 * Math.sin(midRad)
-
+              const tx = 120 + 70 * Math.cos(midRad)
+              const ty = 120 + 70 * Math.sin(midRad)
               return (
                 <g key={idx}>
-                  <path d={pathData} fill={chore.color} stroke="#1e1b4b" strokeWidth="2" />
+                  <path d={pathData} fill={chore.color} stroke="rgba(15,10,36,0.75)" strokeWidth="1.8" />
                   <text
                     x={tx}
                     y={ty}
-                    fill="#ffffff"
-                    fontSize="9.5"
+                    fill="#fff"
+                    fontSize="9"
                     fontWeight="700"
                     textAnchor="middle"
                     dominantBaseline="central"
@@ -669,283 +738,547 @@ export function ChoresWheelWidget() {
                 </g>
               )
             })}
-            {/* Center Pin */}
-            <circle cx="120" cy="120" r="22" fill="#1e1b4b" stroke="#ffd700" strokeWidth="3" />
-            <circle cx="120" cy="120" r="10" fill="#ffd700" />
+            <circle cx="120" cy="120" r="21" fill="#140d2b" stroke="#fbbf24" strokeWidth="3" />
+            <circle cx="120" cy="120" r="8" fill="#fbbf24" />
           </svg>
         </div>
-
-        {/* Center Spin Trigger Button */}
-        <button
-          type="button"
-          className="btn sm aibtn wheel-spin-btn"
-          disabled={isSpinning}
-          onClick={spinWheel}
-        >
-          {isSpinning ? 'در حال چرخش...' : 'بچرخون! 🎯'}
-        </button>
       </div>
 
-      {/* Selected Result Banner */}
-      {selectedChore && (
-        <div className="wheel-result-banner glass">
-          <span>✨ کار انتخابی گردونه:</span>
-          <b>{selectedChore}</b>
+      {p.lastChore && (
+        <div className="wheel-result-banner">
+          <small>انتخاب گردونه:</small>
+          <b>{p.lastChore}</b>
         </div>
       )}
-    </div>
+
+      <form onSubmit={addChore} className="row" style={{ marginTop: 10, gap: 6 }}>
+        <input
+          className="inp sm grow"
+          placeholder="افزودن گزینهٔ تازه به گردونه…"
+          value={newChore}
+          onChange={e => setNewChore(e.target.value)}
+        />
+        <button type="submit" className="btn sm ghost" aria-label="افزودن">
+          <Plus size={14} />
+        </button>
+      </form>
+    </section>
   )
 }
 
 /* ========================================================
-   5. Family Birthdays with Lit Candles (Video 00:31 - 00:32)
-   "تولدها یادت می‌مونه / شمع‌ها را روشن کن"
+   5. Family Birthdays with Lit Candles (Persisted)
    ======================================================== */
 export function BirthdayCelebrationWidget() {
-  const [birthdays, setBirthdays] = useState([
-    { id: 1, name: 'آنا', date: '۱۱ دی', daysLeft: 11, candlesLit: 3, age: 24, cakeColor: '#f472b6' },
-    { id: 2, name: 'کیکی', date: '۲۶ دی', daysLeft: 27, candlesLit: 2, age: 26, cakeColor: '#38bdf8' },
-    { id: 3, name: 'رضا', date: '۱۲ اسفند', daysLeft: 74, candlesLit: 1, age: 30, cakeColor: '#a855f7' },
-  ])
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const birthdays = p.birthdays || []
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
+  const [date, setDate] = useState('')
+  const [daysLeft, setDaysLeft] = useState('')
 
   const lightCandle = (id: number, e: any) => {
-    sfx.done()
-    burst(e.clientX || 200, e.clientY || 200, '#ffd700', 16)
-    floatEmoji(e.clientX || 200, e.clientY || 200, '🎂', 3)
-    gain(5)
+    sfx.chime()
+    burst(e.clientX || 200, e.clientY || 200, '#fbbf24', 14)
+    floatEmoji(e.clientX || 200, e.clientY || 200, '✨', 3)
+    gain(3)
+    up(d => {
+      const b = d.planner.birthdays.find((x: any) => x.id === id)
+      if (b) b.candlesLit = (b.candlesLit % 3) + 1
+    })
+  }
 
-    setBirthdays(prev =>
-      prev.map(b => (b.id === id ? { ...b, candlesLit: (b.candlesLit % 3) + 1 } : b))
-    )
+  const handleAdd = (e: any) => {
+    e.preventDefault()
+    if (!name.trim()) return
+    const accents = ['#f472b6', '#38bdf8', '#a78bfa', '#fbbf24', '#34d399']
+    up(d => {
+      d.planner.birthdays.push({
+        id: Date.now(),
+        name: name.trim(),
+        date: date.trim() || 'به‌زودی',
+        daysLeft: Math.max(1, parseInt(daysLeft, 10) || 30),
+        candlesLit: 1,
+        accent: accents[d.planner.birthdays.length % accents.length],
+      })
+    })
+    setName('')
+    setDate('')
+    setDaysLeft('')
+    setAdding(false)
+    sfx.tap()
   }
 
   return (
-    <div className="glass birthday-widget-card">
-      <div className="row between" style={{ marginBottom: 10 }}>
+    <section className="glass vcard birthday-widget-card">
+      <div className="vcard-head">
         <div>
-          <b className="card-kicker">تولدها یادت می‌مونه (Birthdays)</b>
-          <small style={{ display: 'block' }}>شمع‌ها را روشن کن و روزهای مانده را جشن بگیر</small>
+          <span className="vcard-eyebrow">
+            <Cake size={13} />
+            <span>تولدها و جشن‌ها</span>
+          </span>
+          <h3 className="vcard-title">شمع‌ها را روشن کن</h3>
         </div>
-        <span className="birthday-badge">🎂 تولدهای آینده</span>
+        <button type="button" className="btn sm ghost" onClick={() => setAdding(a => !a)}>
+          <Plus size={14} />
+          <span>تولد جدید</span>
+        </button>
       </div>
+
+      {adding && (
+        <form onSubmit={handleAdd} className="inline-add-box">
+          <input className="inp sm" placeholder="نام" value={name} onChange={e => setName(e.target.value)} autoFocus />
+          <input className="inp sm" placeholder="تاریخ (مثلاً ۱۲ اردیبهشت)" value={date} onChange={e => setDate(e.target.value)} />
+          <input className="inp sm num" type="number" min="1" placeholder="روز مانده" value={daysLeft} onChange={e => setDaysLeft(e.target.value)} />
+          <button type="submit" className="btn sm">ذخیره</button>
+        </form>
+      )}
 
       <div className="birthdays-list">
         {birthdays.map(b => (
           <div key={b.id} className="birthday-card-item">
-            <div className="cake-stage" onClick={e => lightCandle(b.id, e)} title="روی کیک بزن تا شمع‌ها روشن شوند!">
+            <button type="button" className="cake-stage" onClick={e => lightCandle(b.id, e)} title="روشن کردن شمع‌ها">
               <div className="cake-candles-row">
-                {[...Array(3)].map((_, i) => (
-                  <span
-                    key={i}
-                    className={'cake-candle' + (i < b.candlesLit ? ' lit' : '')}
-                  >
+                {[0, 1, 2].map(i => (
+                  <span key={i} className={'cake-candle' + (i < b.candlesLit ? ' lit' : '')}>
                     <i className="candle-flame-dot" />
                     <i className="candle-stick" />
                   </span>
                 ))}
               </div>
-              <div className="cake-body" style={{ background: b.cakeColor }}>
+              <div className="cake-body" style={{ background: b.accent }}>
                 <span className="cake-frosting" />
               </div>
-            </div>
-
-            <div className="birthday-info grow">
+            </button>
+            <div className="grow">
               <div className="row between">
-                <b className="bday-name">{b.name}</b>
-                <span className="bday-days num">{fa(b.daysLeft)} روز مانده</span>
+                <b>{b.name}</b>
+                <span className="num gold" style={{ fontSize: 13 }}>{fa(b.daysLeft)} روز</span>
               </div>
-              <small className="bday-date num">{b.date} · {fa(b.daysLeft)} روز تا جشن مانده</small>
+              <div className="meta-line">
+                <CalendarHeart size={12} />
+                <span>{b.date}</span>
+              </div>
             </div>
+            <button
+              type="button"
+              className="x"
+              aria-label="حذف"
+              onClick={() => up(d => { d.planner.birthdays = d.planner.birthdays.filter((x: any) => x.id !== b.id) })}
+            >
+              <Trash2 size={14} />
+            </button>
           </div>
         ))}
       </div>
-    </div>
+    </section>
   )
 }
 
 /* ========================================================
-   6. Plants Watering Care (Video 00:35 - 00:36)
-   "گیاهان خانگی / به گلدون‌ها آب بده"
+   6. Indoor Plants Watering Care (Persisted)
    ======================================================== */
+function PottedPlantSvg({ tone, moisture }: { tone: string; moisture: number }) {
+  const leaf = tone === 'teal' ? '#14b8a6' : tone === 'sage' ? '#34d399' : '#10b981'
+  const dark = tone === 'teal' ? '#0f766e' : tone === 'sage' ? '#059669' : '#047857'
+  const lift = moisture >= 60 ? 0 : 2
+  return (
+    <svg viewBox="0 0 60 66" className="plant-svg" aria-hidden="true">
+      {/* Pot */}
+      <polygon points="16,44 44,44 40,62 20,62" fill="#b45309" opacity="0.9" />
+      <rect x="13" y="40" width="34" height="6" rx="2.5" fill="#d97706" />
+      {/* Stems & leaves */}
+      <path d={`M30 40 Q24 ${26 + lift} 16 ${20 + lift}`} fill="none" stroke={dark} strokeWidth="2.5" strokeLinecap="round" />
+      <path d={`M30 40 Q36 ${24 + lift} 44 ${18 + lift}`} fill="none" stroke={dark} strokeWidth="2.5" strokeLinecap="round" />
+      <path d={`M30 40 L30 ${14 + lift}`} fill="none" stroke={dark} strokeWidth="2.5" strokeLinecap="round" />
+      <ellipse cx="16" cy={19 + lift} rx="8" ry="6" fill={leaf} transform={`rotate(-25 16 ${19 + lift})`} />
+      <ellipse cx="44" cy={17 + lift} rx="8" ry="6" fill={leaf} transform={`rotate(25 44 ${17 + lift})`} />
+      <ellipse cx="30" cy={12 + lift} rx="7" ry="9" fill={leaf} />
+      <circle cx="28" cy={10 + lift} r="2" fill="#a7f3d0" opacity="0.65" />
+    </svg>
+  )
+}
+
 export function PlantsWateringWidget() {
-  const [plants, setPlants] = useState([
-    { id: 1, name: 'موشی (پیله‌آ)', daysUntil: 4, interval: 5, icon: '🪴', hydrated: false },
-    { id: 2, name: 'پوتوس قلبی', daysUntil: 1, interval: 3, icon: '🌿', hydrated: false },
-    { id: 3, name: 'سانسوریا نقره‌ای', daysUntil: 6, interval: 7, icon: '🌱', hydrated: false },
-  ])
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const plants = p.plants || []
+  const today = todayIso()
 
   const waterPlant = (id: number, e: any) => {
     sfx.pour()
     burst(e.clientX || 200, e.clientY || 200, '#38bdf8', 16)
     floatEmoji(e.clientX || 200, e.clientY || 200, '💧', 4)
     gain(5)
-
-    setPlants(prev =>
-      prev.map(p =>
-        p.id === id ? { ...p, daysUntil: p.interval, hydrated: true } : p
-      )
-    )
+    up(d => {
+      const target = d.planner.plants.find((x: any) => x.id === id)
+      if (!target) return
+      target.daysUntil = target.interval
+      target.moisture = 100
+      target.lastWatered = today
+    })
   }
 
   return (
-    <div className="glass plants-care-card">
-      <div className="row between" style={{ marginBottom: 10 }}>
+    <section className="glass vcard plants-care-card">
+      <div className="vcard-head">
         <div>
-          <b className="card-kicker">گیاهان خانگی (Indoor Plants)</b>
-          <small style={{ display: 'block' }}>به گلدون‌ها آب بده تا همیشه شاداب باشند</small>
+          <span className="vcard-eyebrow">
+            <Sprout size={13} />
+            <span>باغبانی خانگی</span>
+          </span>
+          <h3 className="vcard-title">مراقبت از گیاهان</h3>
         </div>
-        <span className="plants-badge">🌿 باغبانی آرام</span>
       </div>
 
       <div className="plants-grid">
-        {plants.map(plant => (
-          <div key={plant.id} className={'plant-card-item' + (plant.hydrated ? ' watered' : '')}>
-            <div className="plant-avatar">
-              <span className="plant-emoji">{plant.icon}</span>
-              {plant.hydrated && <span className="plant-sparkle">✨</span>}
+        {plants.map(plant => {
+          const wateredToday = plant.lastWatered === today
+          return (
+            <div key={plant.id} className={'plant-card-item' + (wateredToday ? ' watered' : '')}>
+              <PottedPlantSvg tone={plant.tone} moisture={plant.moisture} />
+              <div className="plant-info">
+                <b className="ell plant-name">{plant.name}</b>
+                <small className="num plant-schedule">
+                  {wateredToday ? 'امروز آبیاری شد' : `${fa(plant.daysUntil)} روز تا آبیاری`}
+                </small>
+                <div className="meter thin" style={{ margin: '4px 0 8px' }}>
+                  <i style={{ width: `${Math.min(100, plant.moisture)}%`, background: 'linear-gradient(90deg,#38bdf8,#34d399)' }} />
+                </div>
+                <button type="button" className="btn sm ghost water-btn" onClick={e => waterPlant(plant.id, e)}>
+                  <Droplets size={13} />
+                  <span>{wateredToday ? 'آبیاری دوباره' : 'آبیاری'}</span>
+                </button>
+              </div>
             </div>
-            <div className="plant-info">
-              <b className="plant-name ell">{plant.name}</b>
-              <small className="plant-schedule num">
-                {plant.hydrated
-                  ? 'آب داده شد ✓'
-                  : `${fa(plant.daysUntil)} روز تا آبیاری`}
-              </small>
-              <button
-                type="button"
-                className="btn sm aibtn water-btn"
-                onClick={e => waterPlant(plant.id, e)}
-              >
-                آبیاری ثبت شد 💧
-              </button>
-            </div>
-          </div>
-        ))}
+          )
+        })}
       </div>
-    </div>
+    </section>
   )
 }
 
 /* ========================================================
-   7. Focus Garden Widget (Video 00:06, 00:47 - 00:48)
-   "روزنوشت / باغ تمرکز — هر تمرکز، یک گل تازه رویید"
+   7. Focus Botanical Meadow Garden (Upgraded Hero Feature)
    ======================================================== */
+const SPECIES_OPTIONS: { kind: FlowerKind; label: string; color: string }[] = [
+  { kind: 'sakura', label: 'شکوفه', color: '#f472b6' },
+  { kind: 'lavender', label: 'اسطوخودوس', color: '#a78bfa' },
+  { kind: 'sunflower', label: 'آفتابگردان', color: '#fbbf24' },
+  { kind: 'lotus', label: 'نیلوفر', color: '#38bdf8' },
+  { kind: 'tulip', label: 'لاله', color: '#fb7185' },
+  { kind: 'daisy', label: 'بابونه', color: '#f8fafc' },
+]
+
+function BotanicalFlowerSvg({ flower }: { flower: FocusFlower }) {
+  const c = flower.color || '#f472b6'
+  return (
+    <svg viewBox="0 0 46 68" className="botanical-flower-svg" aria-hidden="true">
+      {/* Stem & leaves */}
+      <path d="M23 67 Q21 48 23 26" fill="none" stroke="#15803d" strokeWidth="2.8" strokeLinecap="round" />
+      <path d="M22 50 Q11 45 10 38 Q18 40 22 46 Z" fill="#22c55e" />
+      <path d="M24 44 Q35 39 36 32 Q28 35 24 41 Z" fill="#16a34a" />
+
+      {flower.kind === 'lavender' && (
+        <g>
+          {[14, 19, 24, 29].map((cy, i) => (
+            <g key={cy}>
+              <ellipse cx={20} cy={cy} rx="3.4" ry="2.6" fill={c} opacity={0.95 - i * 0.08} transform={`rotate(-22 20 ${cy})`} />
+              <ellipse cx={26} cy={cy + 2} rx="3.4" ry="2.6" fill="#c4b5fd" opacity={0.92 - i * 0.08} transform={`rotate(22 26 ${cy + 2})`} />
+            </g>
+          ))}
+          <ellipse cx="23" cy="10" rx="3" ry="4" fill="#ddd6fe" />
+        </g>
+      )}
+
+      {flower.kind === 'tulip' && (
+        <g>
+          <path d="M13 24 C13 10 23 6 23 6 C23 6 33 10 33 24 C33 31 28 34 23 34 C18 34 13 31 13 24 Z" fill={c} />
+          <path d="M18 28 Q23 12 28 28" fill="#fda4af" opacity="0.55" />
+        </g>
+      )}
+
+      {flower.kind === 'lotus' && (
+        <g>
+          {[-42, -20, 0, 20, 42].map(deg => (
+            <ellipse key={deg} cx="23" cy="19" rx="5.5" ry="12" fill={c} opacity="0.88" transform={`rotate(${deg} 23 28)`} />
+          ))}
+          <ellipse cx="23" cy="24" rx="5" ry="3.2" fill="#fde047" />
+        </g>
+      )}
+
+      {flower.kind === 'sunflower' && (
+        <g>
+          {[0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330].map(deg => (
+            <ellipse key={deg} cx="23" cy="11" rx="3.2" ry="7.2" fill={c} transform={`rotate(${deg} 23 22)`} />
+          ))}
+          <circle cx="23" cy="22" r="7.5" fill="#713f12" />
+          <circle cx="21" cy="20" r="2" fill="#a16207" opacity="0.7" />
+        </g>
+      )}
+
+      {(flower.kind === 'sakura' || flower.kind === 'daisy') && (
+        <g>
+          {[0, 72, 144, 216, 288].map(deg => (
+            <ellipse
+              key={deg}
+              cx="23"
+              cy="12"
+              rx={flower.kind === 'daisy' ? 4.4 : 6}
+              ry={flower.kind === 'daisy' ? 9 : 8.5}
+              fill={c}
+              stroke={flower.kind === 'daisy' ? 'rgba(148,163,184,0.45)' : 'rgba(255,255,255,0.4)'}
+              strokeWidth="0.6"
+              transform={`rotate(${deg} 23 22)`}
+            />
+          ))}
+          <circle cx="23" cy="22" r="5" fill="#fde047" />
+        </g>
+      )}
+    </svg>
+  )
+}
+
 export function FocusGardenWidget() {
-  const [flowers, setFlowers] = useState([
-    { id: 1, day: 'جمعه', color: '#f472b6', x: 18, delay: 0 },
-    { id: 2, day: 'شنبه', color: '#c084fc', x: 38, delay: 0.2 },
-    { id: 3, day: 'یکشنبه', color: '#fbbf24', x: 58, delay: 0.4 },
-    { id: 4, day: 'دوشنبه', color: '#38bdf8', x: 78, delay: 0.6 },
-  ])
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const flowers = p.gardenFlowers || []
+  const [selectedSpecies, setSelectedSpecies] = useState<FlowerKind>('sakura')
+  const [focusNote, setFocusNote] = useState('')
+  const [activeFlowerId, setActiveFlowerId] = useState<number | null>(null)
+
+  const activeFlower = useMemo(
+    () => flowers.find(f => f.id === activeFlowerId) || null,
+    [flowers, activeFlowerId]
+  )
+
+  const totalMin = useMemo(
+    () => flowers.reduce((acc, f) => acc + (f.minutes || 30), 0),
+    [flowers]
+  )
 
   const plantSeed = (e: any) => {
+    const spec = SPECIES_OPTIONS.find(sp => sp.kind === selectedSpecies) || SPECIES_OPTIONS[0]
+    const id = Date.now()
+    const nextX = 8 + ((flowers.length * 19 + 11) % 82)
+    up(d => {
+      d.planner.gardenFlowers.push({
+        id,
+        day: 'امروز',
+        kind: spec.kind,
+        color: spec.color,
+        note: focusNote.trim() || 'جلسه تمرکز عمیق',
+        minutes: 30,
+        x: nextX,
+        scale: 0.94 + Math.random() * 0.22,
+      })
+    })
+    setFocusNote('')
+    setActiveFlowerId(id)
     sfx.chime()
-    const colors = ['#f472b6', '#c084fc', '#fbbf24', '#38bdf8', '#34d399', '#fb7185']
-    const pickColor = colors[Math.floor(Math.random() * colors.length)]
-    const newF = {
-      id: Date.now(),
-      day: 'امروز',
-      color: pickColor,
-      x: 15 + Math.floor(Math.random() * 70),
-      delay: 0,
-    }
-    setFlowers(prev => [...prev, newF])
-    burst(e.clientX || 200, e.clientY || 200, pickColor, 18)
-    floatEmoji(e.clientX || 200, e.clientY || 200, '🌸', 5)
-    gain(20)
+    burst(e.clientX || 260, e.clientY || 260, spec.color, 20)
+    floatEmoji(e.clientX || 260, e.clientY || 260, '🌸', 5)
+    gain(20, 4)
   }
 
   return (
-    <div className="glass focus-garden-card">
-      <div className="row between" style={{ marginBottom: 8 }}>
+    <section className="glass vcard focus-garden-card">
+      <div className="vcard-head">
         <div>
-          <b className="card-kicker">باغ تمرکز (Focus Garden)</b>
-          <small style={{ display: 'block' }}>هر جلسهٔ کار عمیق و تمرکز، یک گل تازه می‌رویاند</small>
+          <span className="vcard-eyebrow">
+            <Flower2 size={13} />
+            <span>باغ تمرکز</span>
+          </span>
+          <h3 className="vcard-title">هر تمرکز، یک گل تازه</h3>
+          <div className="meta-line num">
+            <span>{fa(flowers.length)} گل شکفته</span>
+            <span className="sep">·</span>
+            <span>{fa(totalMin)} دقیقه تمرکز</span>
+          </div>
         </div>
-        <button type="button" className="btn sm aibtn" onClick={plantSeed}>
-          + کاشت بذر تمرکز 🌱
+        <button type="button" className="btn sm" onClick={plantSeed}>
+          <Sprout size={14} />
+          <span>کاشت گل</span>
         </button>
       </div>
 
-      <div className="meadow-canvas">
-        {/* Sky and gentle sun */}
-        <div className="meadow-sun" />
+      <div className="meadow-canvas-v2">
+        {/* Sky, sunbeams, clouds, rolling hills */}
+        <svg viewBox="0 0 600 220" preserveAspectRatio="xMidYMax slice" className="meadow-bg-svg" aria-hidden="true">
+          <defs>
+            <linearGradient id="meadowSkyV2" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1e1b4b" />
+              <stop offset="48%" stopColor="#4c1d95" stopOpacity="0.82" />
+              <stop offset="82%" stopColor="#f472b6" stopOpacity="0.45" />
+              <stop offset="100%" stopColor="#fde68a" stopOpacity="0.55" />
+            </linearGradient>
+            <radialGradient id="meadowSunV2" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#fef9c3" stopOpacity="1" />
+              <stop offset="40%" stopColor="#fde047" stopOpacity="0.55" />
+              <stop offset="100%" stopColor="#fde047" stopOpacity="0" />
+            </radialGradient>
+            <linearGradient id="hillBackV2" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#15803d" />
+              <stop offset="100%" stopColor="#064e3b" />
+            </linearGradient>
+            <linearGradient id="hillFrontV2" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#22c55e" />
+              <stop offset="55%" stopColor="#15803d" />
+              <stop offset="100%" stopColor="#052e16" />
+            </linearGradient>
+          </defs>
+          <rect width="600" height="220" fill="url(#meadowSkyV2)" />
+          {/* Soft sun & rays */}
+          <circle cx="472" cy="64" r="68" fill="url(#meadowSunV2)" />
+          <circle cx="472" cy="64" r="22" fill="#fef9c3" />
+          <polygon points="460,64 260,220 340,220" fill="#fef9c3" opacity="0.06" />
+          <polygon points="478,64 390,220 470,220" fill="#fef9c3" opacity="0.05" />
+          {/* Clouds */}
+          <g className="meadow-cloud-a" fill="#fff" opacity="0.22">
+            <path d="M58 64 Q82 40 120 48 Q154 34 184 56 Q204 54 214 68 Z" />
+          </g>
+          <g className="meadow-cloud-b" fill="#fce7f3" opacity="0.18">
+            <path d="M270 46 Q292 26 322 36 Q348 24 374 44 Z" />
+          </g>
+          {/* Rolling botanical hills */}
+          <path d="M0 156 Q160 118 330 154 T600 138 L600 220 L0 220 Z" fill="url(#hillBackV2)" />
+          <path d="M0 174 Q190 144 390 176 T600 162 L600 220 L0 220 Z" fill="url(#hillFrontV2)" />
+          {/* Grass crest shimmer */}
+          <path d="M0 174 Q190 144 390 176 T600 162" fill="none" stroke="#86efac" strokeWidth="1.4" opacity="0.45" />
+        </svg>
 
-        {/* Grass Terrain */}
-        <div className="meadow-ground" />
+        {/* Animated Butterflies */}
+        <span className="meadow-butterfly b1" aria-hidden="true">🦋</span>
+        <span className="meadow-butterfly b2" aria-hidden="true">✨</span>
 
-        {/* Blooming Flowers in Meadow */}
-        <div className="meadow-flowers">
-          {flowers.map((fl, idx) => (
-            <div
+        {/* Interactive Flowers */}
+        <div className="meadow-flowers-layer">
+          {flowers.slice(-14).map((fl, idx) => (
+            <button
               key={fl.id}
-              className="meadow-flower"
+              type="button"
+              className={'meadow-flower' + (activeFlowerId === fl.id ? ' selected' : '')}
               style={{
                 left: `${fl.x}%`,
-                animationDelay: `${fl.delay}s`,
+                bottom: `${16 + (idx % 3) * 14}px`,
+                transform: `translateX(-50%) scale(${fl.scale || 1})`,
+                animationDelay: `${(idx * 0.35) % 2.4}s`,
               }}
+              onClick={() => {
+                setActiveFlowerId(fl.id === activeFlowerId ? null : fl.id)
+                sfx.tap()
+              }}
+              title={fl.note || fl.day}
             >
-              <div className="flower-head">
-                <svg viewBox="0 0 36 36" className="flower-svg">
-                  <circle cx="18" cy="18" r="7" fill={fl.color} />
-                  {[0, 60, 120, 180, 240, 300].map(deg => (
-                    <circle
-                      key={deg}
-                      cx="18"
-                      cy="9"
-                      r="5"
-                      fill={fl.color}
-                      opacity="0.85"
-                      transform={`rotate(${deg} 18 18)`}
-                    />
-                  ))}
-                  <circle cx="18" cy="18" r="4" fill="#fef08a" />
-                </svg>
-              </div>
-              <div className="flower-stem" />
-              <span className="flower-day-tag">{fl.day}</span>
-            </div>
+              <BotanicalFlowerSvg flower={fl} />
+            </button>
           ))}
         </div>
+
+        {activeFlower && (
+          <div className="meadow-tooltip">
+            <b>{activeFlower.day} · {fa(activeFlower.minutes || 30)} دقیقه</b>
+            <span>{activeFlower.note || 'جلسه تمرکز'}</span>
+          </div>
+        )}
       </div>
-    </div>
+
+      {/* Species picker & note input */}
+      <div className="garden-controls">
+        <div className="species-row" role="radiogroup" aria-label="نوع گل">
+          {SPECIES_OPTIONS.map(sp => (
+            <button
+              key={sp.kind}
+              type="button"
+              className={'species-chip' + (selectedSpecies === sp.kind ? ' on' : '')}
+              onClick={() => {
+                setSelectedSpecies(sp.kind)
+                sfx.tap()
+              }}
+            >
+              <i style={{ background: sp.color }} />
+              <span>{sp.label}</span>
+            </button>
+          ))}
+        </div>
+        <input
+          className="inp sm"
+          placeholder="بابت چه کاری این گل را می‌کاری؟ (اختیاری)"
+          value={focusNote}
+          onChange={e => setFocusNote(e.target.value)}
+        />
+      </div>
+    </section>
   )
 }
 
 /* ========================================================
-   8. Year in Pixels Mood Grid (Video 00:07, 00:44 - 00:46)
-   "روزنوشت / یک سال در پیکسل‌ها — هر مربع یک روز"
+   8. Year in Pixels Mood Grid (Interactive & Persisted)
    ======================================================== */
+const PIXEL_MOODS: { key: 'great' | 'good' | 'normal' | 'hard'; label: string; color: string }[] = [
+  { key: 'great', label: 'عالی', color: '#10b981' },
+  { key: 'good', label: 'خوب', color: '#38bdf8' },
+  { key: 'normal', label: 'معمولی', color: '#f59e0b' },
+  { key: 'hard', label: 'سخت', color: '#f43f5e' },
+]
+
 export function YearInPixelsWidget() {
-  const months = ['فروردین', 'اردیبهشت', 'خرداد', 'تیر', 'مرداد', 'شهریور', 'مهر', 'آبان', 'آذر', 'دی', 'بهمن', 'اسفند']
-  const [hoveredCell, setHoveredCell] = useState<{ m: string; d: number; mood: string; memo: string } | null>(null)
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const overrides = p.pixelMoods || {}
+  const months = ['فرو', 'ارد', 'خرد', 'تیر', 'مرد', 'شهر', 'مهر', 'آبا', 'آذر', 'دی', 'بهم', 'اسف']
+  const [selectedCell, setSelectedCell] = useState<{ key: string; label: string; mood: string } | null>(null)
 
-  // Mood types
-  const moods = [
-    { key: 'great', label: 'عالی', color: '#10b981', count: 64 },
-    { key: 'good', label: 'خوب', color: '#38bdf8', count: 52 },
-    { key: 'normal', label: 'معمولی', color: '#f59e0b', count: 48 },
-    { key: 'hard', label: 'سخت', color: '#f43f5e', count: 24 },
-  ]
-
-  // Deterministic cell colors
-  const getCellColor = (mIdx: number, dIdx: number) => {
+  const getMood = (mIdx: number, dIdx: number): 'great' | 'good' | 'normal' | 'hard' => {
+    const k = `${mIdx}-${dIdx}`
+    if (overrides[k]) return overrides[k]
     const seed = (mIdx * 31 + dIdx * 7) % 100
-    if (seed < 40) return '#10b981'
-    if (seed < 70) return '#38bdf8'
-    if (seed < 88) return '#f59e0b'
-    return '#f43f5e'
+    if (seed < 42) return 'great'
+    if (seed < 72) return 'good'
+    if (seed < 89) return 'normal'
+    return 'hard'
+  }
+
+  const counts = useMemo(() => {
+    const c = { great: 0, good: 0, normal: 0, hard: 0 }
+    for (let m = 0; m < 12; m++) {
+      for (let d = 0; d < 24; d++) c[getMood(m, d)]++
+    }
+    return c
+  }, [overrides])
+
+  const totalCells = 12 * 24
+
+  const cycleCell = (mIdx: number, dIdx: number) => {
+    const k = `${mIdx}-${dIdx}`
+    const cur = getMood(mIdx, dIdx)
+    const order: ('great' | 'good' | 'normal' | 'hard')[] = ['great', 'good', 'normal', 'hard']
+    const next = order[(order.indexOf(cur) + 1) % order.length]
+    up(d => {
+      d.planner.pixelMoods[k] = next
+    })
+    sfx.tap()
+    setSelectedCell({
+      key: k,
+      label: `${fa(dIdx + 1)} ${months[mIdx]}`,
+      mood: PIXEL_MOODS.find(x => x.key === next)?.label || '',
+    })
   }
 
   return (
-    <div className="glass year-pixels-card">
-      <div className="row between" style={{ marginBottom: 10 }}>
+    <section className="glass vcard year-pixels-card">
+      <div className="vcard-head">
         <div>
-          <b className="card-kicker">یک سال در پیکسل‌ها (Year in Pixels)</b>
-          <small style={{ display: 'block' }}>هر مربع حال‌وهوای یک روز رویا جان</small>
+          <span className="vcard-eyebrow">
+            <Grid3x3 size={13} />
+            <span>یک سال در پیکسل‌ها</span>
+          </span>
+          <h3 className="vcard-title">نقشهٔ حال‌وهوا</h3>
+          <small style={{ opacity: 0.75 }}>روی هر مربع بزن تا حال‌وهوای آن روز ثبت شود</small>
         </div>
         <div className="mood-legend-row">
-          {moods.map(m => (
+          {PIXEL_MOODS.map(m => (
             <span key={m.key} className="mood-chip">
               <i className="mood-dot" style={{ background: m.color }} />
               <small>{m.label}</small>
@@ -954,37 +1287,38 @@ export function YearInPixelsWidget() {
         </div>
       </div>
 
+      {/* Proportion bar chart */}
+      <div className="pixel-ratio-bar" aria-hidden="true">
+        {PIXEL_MOODS.map(m => (
+          <span
+            key={m.key}
+            style={{ width: `${(counts[m.key] / totalCells) * 100}%`, background: m.color }}
+            title={`${m.label}: ${Math.round((counts[m.key] / totalCells) * 100)}٪`}
+          />
+        ))}
+      </div>
+
       <div className="pixels-grid-scroll">
         <div className="pixels-grid-table">
-          {/* Header Row: Month Names */}
           <div className="pixels-month-header">
             {months.map(m => (
-              <span key={m} className="month-label">
-                {m}
-              </span>
+              <span key={m} className="month-label">{m}</span>
             ))}
           </div>
-
-          {/* 30 Days Rows */}
           <div className="pixels-matrix">
-            {[...Array(28)].map((_, day) => (
+            {[...Array(24)].map((_, day) => (
               <div key={day} className="pixels-matrix-row">
-                {months.map((m, mIdx) => {
-                  const col = getCellColor(mIdx, day)
+                {months.map((_, mIdx) => {
+                  const mood = getMood(mIdx, day)
+                  const col = PIXEL_MOODS.find(x => x.key === mood)?.color || '#10b981'
                   return (
-                    <div
+                    <button
                       key={mIdx}
-                      className="pixel-box"
+                      type="button"
+                      className={'pixel-box' + (selectedCell?.key === `${mIdx}-${day}` ? ' active' : '')}
                       style={{ background: col }}
-                      onMouseEnter={() =>
-                        setHoveredCell({
-                          m,
-                          d: day + 1,
-                          mood: col === '#10b981' ? 'عالی' : col === '#38bdf8' ? 'خوب' : col === '#f59e0b' ? 'معمولی' : 'سخت',
-                          memo: `${day + 1} ${m}: جلسه کار عمیق و گفت‌وگو با همراهان`,
-                        })
-                      }
-                      onMouseLeave={() => setHoveredCell(null)}
+                      aria-label={`${day + 1} ${months[mIdx]}`}
+                      onClick={() => cycleCell(mIdx, day)}
                     />
                   )
                 })}
@@ -994,216 +1328,291 @@ export function YearInPixelsWidget() {
         </div>
       </div>
 
-      {hoveredCell && (
-        <div className="pixel-tooltip glass">
-          <b>{hoveredCell.d} {hoveredCell.m} · حال‌وهوا: {hoveredCell.mood}</b>
-          <small>{hoveredCell.memo}</small>
+      {selectedCell && (
+        <div className="pixel-tooltip">
+          <b>{selectedCell.label}</b>
+          <span>حال‌وهوا: {selectedCell.mood}</span>
         </div>
       )}
-    </div>
+    </section>
   )
 }
 
 /* ========================================================
-   9. Interactive Daytime Schedule Timeline (Video 00:10 - 00:14)
-   "برنامه امروز / ساعتش رو عوض کن - برنامه‌هات رو بکش و جابجا کن"
+   9. Interactive Daytime Schedule Timeline + Hourly Occupancy Chart
    ======================================================== */
 export function InteractiveScheduleTimelineWidget({ onOpenTasks }: { onOpenTasks?: () => void }) {
-  const [blocks, setBlocks] = useState([
-    { id: 1, title: 'کار عمیق: ارائه طرح', start: '۱۱:۰۰', end: '۱۳:۰۰', hours: 2, color: '#8b5cf6', category: 'پژوهش' },
-    { id: 2, title: 'بازبینی مدارک و ایمیل‌ها', start: '۱۳:۰۰', end: '۱۴:۰۰', hours: 1, color: '#ec4899', category: 'اداری' },
-    { id: 3, title: 'ناهار با ثنا', start: '۱۴:۰۰', end: '۱۵:۰۰', hours: 1, color: '#f59e0b', category: 'زندگی' },
-    { id: 4, title: 'باشگاه و تمرین ورزشی', start: '۱۸:۰۰', end: '۱۹:۳۰', hours: 1.5, color: '#3b82f6', category: 'سلامت' },
-    { id: 5, title: 'ژورنال شب و ریلکسیشن', start: '۲۱:۰۰', end: '۲۲:۰۰', hours: 1, color: '#10b981', category: 'آرامش' },
-  ])
-
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const blocks = p.timelineBlocks || []
   const [activeBlockId, setActiveBlockId] = useState<number | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [now, setNow] = useState(() => new Date())
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 60000)
+    return () => clearInterval(id)
+  }, [])
+
+  const nowMinutes = now.getHours() * 60 + now.getMinutes()
+  const occupancy = useMemo(() => computeHourlyOccupancy(blocks, nowMinutes, 8, 22), [blocks, nowMinutes])
+  const needlePct = Math.max(0, Math.min(100, ((nowMinutes - 8 * 60) / (15 * 60)) * 100))
 
   const shiftDuration = (id: number, deltaMinutes: number) => {
     sfx.tap()
-    setBlocks(prev =>
-      prev.map(b => (b.id === id ? { ...b, hours: Math.max(0.5, b.hours + deltaMinutes / 60) } : b))
-    )
+    up(d => {
+      const b = d.planner.timelineBlocks.find((x: any) => x.id === id)
+      if (b) b.durationMin = Math.max(30, Math.min(300, b.durationMin + deltaMinutes))
+    })
   }
 
-  const plannedHours = blocks.reduce((sum, b) => sum + b.hours, 0)
-  const freeHours = Math.max(0, 16 - plannedHours)
+  const shiftStart = (id: number, deltaMinutes: number) => {
+    sfx.tap()
+    up(d => {
+      const b = d.planner.timelineBlocks.find((x: any) => x.id === id)
+      if (b) b.startMin = Math.max(6 * 60, Math.min(22 * 60, b.startMin + deltaMinutes))
+    })
+  }
+
+  const addBlock = (e: any) => {
+    e.preventDefault()
+    if (!newTitle.trim()) return
+    const colors = ['#8b5cf6', '#ec4899', '#10b981', '#3b82f6', '#f59e0b']
+    up(d => {
+      d.planner.timelineBlocks.push({
+        id: Date.now(),
+        title: newTitle.trim(),
+        startMin: 18 * 60,
+        durationMin: 60,
+        color: colors[d.planner.timelineBlocks.length % colors.length],
+        category: 'برنامه',
+      })
+    })
+    setNewTitle('')
+    setAdding(false)
+    sfx.tap()
+  }
+
+  const plannedHours = occupancy.plannedMinutes / 60
+  const freeHours = occupancy.freeMinutes / 60
+  const doneHours = occupancy.completedMinutes / 60
+  const activeBlock = blocks.find(b => b.id === activeBlockId) || null
 
   return (
-    <div className="glass timeline-editor-card">
-      <div className="row between" style={{ marginBottom: 8 }}>
+    <section className="glass vcard timeline-editor-card">
+      <div className="vcard-head">
         <div>
-          <b className="card-kicker">خط زمانی امروز (Interactive Day Timeline)</b>
-          <small style={{ display: 'block' }}>ساعتش رو عوض کن · روی هر بلاک بزن تا تغییر کنه</small>
+          <span className="vcard-eyebrow">
+            <Clock size={13} />
+            <span>روز تو و زمان‌بندی</span>
+          </span>
+          <h3 className="vcard-title">چینش ساعت‌به‌ساعت</h3>
         </div>
-        <button type="button" className="iconbtn" onClick={onOpenTasks}>
-          ویرایش برنامه‌ها ←
-        </button>
+        <div className="vcard-actions">
+          <button type="button" className="btn sm ghost" onClick={() => setAdding(a => !a)}>
+            <Plus size={14} />
+            <span>بلاک</span>
+          </button>
+          {onOpenTasks && (
+            <button type="button" className="iconbtn" onClick={onOpenTasks}>
+              <span>کارها</span>
+              <ChevronLeft size={14} />
+            </button>
+          )}
+        </div>
       </div>
 
-      <div className="timeline-stat-chips">
-        <span className="timeline-stat planned">
-          برنامه‌ریزی شده: <b>{fa(plannedHours.toFixed(1))} ساعت</b>
-        </span>
-        <span className="timeline-stat free">
-          زمان آزاد: <b>{fa(freeHours.toFixed(1))} ساعت</b>
-        </span>
-      </div>
+      {adding && (
+        <form onSubmit={addBlock} className="row" style={{ marginBottom: 10, gap: 6 }}>
+          <input className="inp sm grow" placeholder="عنوان برنامه…" value={newTitle} onChange={e => setNewTitle(e.target.value)} autoFocus />
+          <button type="submit" className="btn sm">ثبت</button>
+        </form>
+      )}
 
-      {/* Horizontal Daytime Track */}
       <div className="timeline-hours-track">
         <div className="hours-ruler">
-          {['۰۸', '۱۰', '۱۲', '۱۴', '۱۶', '۱۸', '۲۰', '۲۲'].map(h => (
-            <span key={h} className="hour-tick num">
-              {h}:۰۰
-            </span>
+          {['۰۸:۰۰', '۱۱:۰۰', '۱۴:۰۰', '۱۷:۰۰', '۲۰:۰۰', '۲۳:۰۰'].map(h => (
+            <span key={h} className="hour-tick num">{h}</span>
           ))}
         </div>
 
-        <div className="schedule-blocks-row">
-          {blocks.map(b => (
-            <div
-              key={b.id}
-              className={'timeline-block-chip' + (activeBlockId === b.id ? ' active' : '')}
-              style={{
-                flex: b.hours,
-                background: b.color,
-              }}
-              onClick={() => {
-                setActiveBlockId(activeBlockId === b.id ? null : b.id)
-                sfx.tap()
-              }}
-            >
-              <b className="block-title ell">{b.title}</b>
-              <small className="block-time num">{b.start} - {b.end}</small>
+        <div className="schedule-blocks-stage">
+          {/* Live current-time vertical crimson needle */}
+          <div className="timeline-now-needle" style={{ insetInlineStart: `${needlePct}%` }} aria-hidden="true">
+            <span className="needle-dot" />
+          </div>
+
+          <div className="schedule-blocks-row">
+            {blocks.map(b => (
+              <button
+                key={b.id}
+                type="button"
+                className={'timeline-block-chip' + (activeBlockId === b.id ? ' active' : '')}
+                style={{ flex: Math.max(0.6, b.durationMin / 60), background: b.color }}
+                onClick={() => {
+                  setActiveBlockId(activeBlockId === b.id ? null : b.id)
+                  sfx.tap()
+                }}
+              >
+                <b className="block-title ell">{b.title}</b>
+                <small className="block-time num">{fa(formatMinutesRange(b.startMin, b.durationMin))}</small>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {/* Hourly Occupancy Bar Chart (from video 00:00) */}
+      <div className="occupancy-box">
+        <div className="row between" style={{ marginBottom: 6 }}>
+          <small style={{ opacity: 0.78, fontWeight: 700 }}>اشغال هر ساعت</small>
+          <small className="num" style={{ opacity: 0.72 }}>۰۸:۰۰ تا ۲۲:۰۰</small>
+        </div>
+        <div className="occupancy-bars-grid" aria-label="نمودار اشغال هر ساعت">
+          {occupancy.slots.map(slot => (
+            <div key={slot.hour} className="occ-col" title={`${fa(slot.label)}:۰۰ — ${fa(slot.minutesOccupied)} دقیقه`}>
+              <div className="occ-track">
+                <div
+                  className="occ-fill"
+                  style={{
+                    height: `${Math.max(10, slot.pct)}%`,
+                    background: slot.minutesOccupied > 0 ? slot.color : 'rgba(148,163,184,0.2)',
+                  }}
+                />
+              </div>
+              <span className="occ-lbl num">{fa(slot.label)}</span>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Time Adjuster Drawer */}
-      {activeBlockId && (
-        <div className="block-adjust-panel glass">
-          {(() => {
-            const cur = blocks.find(b => b.id === activeBlockId)
-            if (!cur) return null
-            return (
-              <div className="row between">
-                <span className="ell grow">
-                  <b>{cur.title}</b> ({fa(cur.hours.toFixed(1))} ساعت)
-                </span>
-                <div className="row" style={{ gap: 6 }}>
-                  <button
-                    type="button"
-                    className="chip sm"
-                    onClick={() => shiftDuration(cur.id, -15)}
-                  >
-                    -۱۵ دقیقه
-                  </button>
-                  <button
-                    type="button"
-                    className="chip sm"
-                    onClick={() => shiftDuration(cur.id, +15)}
-                  >
-                    +۱۵ دقیقه
-                  </button>
-                  <button
-                    type="button"
-                    className="chip sm ghost"
-                    onClick={() => setActiveBlockId(null)}
-                  >
-                    تایید ✓
-                  </button>
-                </div>
-              </div>
-            )
-          })()}
+      {/* 4 Live Timeline KPI Pills */}
+      <div className="timeline-kpis-row num">
+        <div className="tl-kpi-pill">
+          <small>برنامه‌ریزی</small>
+          <b>{fa(plannedHours.toFixed(1))}h</b>
+        </div>
+        <div className="tl-kpi-pill">
+          <small>زمان آزاد</small>
+          <b>{fa(freeHours.toFixed(1))}h</b>
+        </div>
+        <div className="tl-kpi-pill accent-emerald">
+          <small>انجام‌شده</small>
+          <b>{fa(doneHours.toFixed(1))}h</b>
+        </div>
+        <div className="tl-kpi-pill accent-violet">
+          <small>بلاک‌ها</small>
+          <b>{fa(occupancy.blockCount)}</b>
+        </div>
+      </div>
+
+      {activeBlock && (
+        <div className="block-adjust-panel">
+          <div className="row between" style={{ marginBottom: 6 }}>
+            <b className="ell">{activeBlock.title}</b>
+            <span className="num" style={{ fontSize: 12, opacity: 0.85 }}>
+              {fa(formatMinutesRange(activeBlock.startMin, activeBlock.durationMin))}
+            </span>
+          </div>
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <button type="button" className="btn sm ghost" onClick={() => shiftStart(activeBlock.id, -30)}>شروع −۳۰د</button>
+            <button type="button" className="btn sm ghost" onClick={() => shiftStart(activeBlock.id, 30)}>شروع +۳۰د</button>
+            <button type="button" className="btn sm ghost" onClick={() => shiftDuration(activeBlock.id, -15)}>مدت −۱۵د</button>
+            <button type="button" className="btn sm ghost" onClick={() => shiftDuration(activeBlock.id, 15)}>مدت +۱۵د</button>
+            <button
+              type="button"
+              className="btn sm ghost"
+              onClick={() => {
+                up(d => { d.planner.timelineBlocks = d.planner.timelineBlocks.filter((x: any) => x.id !== activeBlock.id) })
+                setActiveBlockId(null)
+              }}
+            >
+              حذف
+            </button>
+          </div>
         </div>
       )}
-    </div>
+    </section>
   )
 }
 
 /* ========================================================
-   10. Steps & Elevation Curve Widget (Video 00:23 - 00:24)
-   "سلامتی / قدم‌هات رو ثبت کن — مسیر تپه‌ای و نمودار هفتگی"
+   10. Steps & Smooth Elevation Curve Widget (Persisted)
    ======================================================== */
 export function WalkingStepsElevationWidget() {
-  const [steps, setSteps] = useState(5280)
-  const targetSteps = 8000
-  const days = ['شنبه', 'یکشنبه', 'دوشنبه', 'سه‌شنبه', 'چهارشنبه', 'پنج‌شنبه', 'امروز']
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const targetSteps = p.stepsTarget || 8000
+  const map = p.stepsByDay || {}
+  const values = [map.sat || 0, map.sun || 0, map.mon || 0, map.tue || 0, map.wed || 0, map.thu || 0, map.today || 0]
+  const steps = map.today || 0
+  const days = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'امروز']
 
-  const addSteps = (n: number, e: any) => {
-    setSteps(s => s + n)
-    sfx.done()
-    burst(e.clientX || 200, e.clientY || 200, '#34d399', 14)
-    gain(8)
-  }
-
+  const pct = Math.min(100, Math.round((steps / targetSteps) * 100))
   const remaining = Math.max(0, targetSteps - steps)
 
+  const addSteps = (n: number, e: any) => {
+    up(d => {
+      d.planner.stepsByDay.today = (d.planner.stepsByDay.today || 0) + n
+    })
+    sfx.done()
+    burst(e.clientX || 200, e.clientY || 200, '#34d399', 14)
+    gain(6)
+  }
+
+  // Smooth curve coordinates scaled to progress
+  const dotX = 24 + (pct / 100) * 252
+  const dotY = 54 - Math.sin((pct / 100) * Math.PI * 0.65) * 34
+
   return (
-    <div className="glass walking-steps-card">
-      <div className="row between" style={{ marginBottom: 6 }}>
+    <section className="glass vcard walking-steps-card">
+      <div className="vcard-head">
         <div>
-          <b className="card-kicker">قدم‌شمار و تپه تندرستی (Steps Tracker)</b>
-          <small style={{ display: 'block' }}>
-            {fa(remaining.toLocaleString('fa-IR'))} قدم تا هدف روزانه ({fa(targetSteps.toLocaleString('fa-IR'))})
+          <span className="vcard-eyebrow">
+            <Footprints size={13} />
+            <span>قدم‌شمار و تپه تندرستی</span>
+          </span>
+          <div className="steps-count-row">
+            <span className="steps-huge num">{fa(steps.toLocaleString('fa-IR'))}</span>
+            <span className="steps-unit">از {fa(targetSteps.toLocaleString('fa-IR'))} قدم</span>
+          </div>
+          <small className="num" style={{ opacity: 0.78 }}>
+            {remaining === 0 ? 'به هدف روزانه رسیدی!' : `${fa(remaining.toLocaleString('fa-IR'))} قدم تا هدف`}
           </small>
         </div>
-        <button
-          type="button"
-          className="btn sm aibtn"
-          onClick={e => addSteps(1000, e)}
-        >
-          +۱,۰۰۰ قدم بیشتر 👟
-        </button>
+        <div className="vcard-actions">
+          <button type="button" className="btn sm ghost" onClick={e => addSteps(500, e)}>+۵۰۰</button>
+          <button type="button" className="btn sm" onClick={e => addSteps(1000, e)}>+۱٬۰۰۰</button>
+        </div>
       </div>
 
-      <div className="steps-count-row">
-        <span className="steps-huge num">{fa(steps.toLocaleString('fa-IR'))}</span>
-        <span className="steps-unit">قدم امروز</span>
-      </div>
-
-      {/* Hill Elevation Trajectory SVG */}
       <div className="steps-elevation-svg-wrap">
-        <svg viewBox="0 0 300 70" className="elevation-svg" aria-hidden="true">
+        <svg viewBox="0 0 300 72" className="elevation-svg" aria-hidden="true">
           <defs>
-            <linearGradient id="hillSlopeGrad" x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id="hillSlopeV2" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="#34d399" stopOpacity="0.45" />
               <stop offset="100%" stopColor="#34d399" stopOpacity="0.02" />
             </linearGradient>
           </defs>
-          <path
-            d="M 0 50 Q 80 55 140 32 T 260 18 L 300 12 L 300 70 L 0 70 Z"
-            fill="url(#hillSlopeGrad)"
-          />
-          <path
-            d="M 0 50 Q 80 55 140 32 T 260 18 L 300 12"
-            fill="none"
-            stroke="#34d399"
-            strokeWidth="2.5"
-            strokeDasharray="4,3"
-          />
-          <circle cx="200" cy="22" r="5" fill="#34d399" />
-          <text x="210" y="24" fill="#34d399" fontSize="10" fontWeight="bold">
-            موقعیت رویا 🚶‍♀️
-          </text>
+          <path d="M 10 56 C 72 56 122 36 196 24 C 236 18 268 18 290 18 L 290 72 L 10 72 Z" fill="url(#hillSlopeV2)" />
+          <path d="M 10 56 C 72 56 122 36 196 24 C 236 18 268 18 290 18" fill="none" stroke="#34d399" strokeWidth="2.6" strokeLinecap="round" />
+          <circle cx={dotX} cy={dotY} r="9" fill="#34d399" opacity="0.22" />
+          <circle cx={dotX} cy={dotY} r="5" fill="#ecfdf5" stroke="#10b981" strokeWidth="2.5" />
         </svg>
       </div>
 
-      {/* Weekly Steps Bar Chart */}
       <div className="weekly-steps-bars">
-        {[4200, 6800, 5400, 7100, 6200, 4800, steps].map((val, idx) => {
+        {values.map((val, idx) => {
           const hPct = Math.min(100, Math.round((val / targetSteps) * 100))
           return (
-            <div key={idx} className="step-bar-col">
+            <div key={idx} className="step-bar-col" title={`${fa(val.toLocaleString('fa-IR'))} قدم`}>
               <div className="bar-track">
                 <div
                   className="bar-fill"
                   style={{
-                    height: `${hPct}%`,
-                    background: idx === 6 ? '#34d399' : 'rgba(52,211,153,0.5)',
+                    height: `${Math.max(6, hPct)}%`,
+                    background: idx === 6 ? 'linear-gradient(180deg,#6ee7b7,#10b981)' : 'rgba(52,211,153,0.42)',
                   }}
                 />
               </div>
@@ -1212,6 +1621,365 @@ export function WalkingStepsElevationWidget() {
           )
         })}
       </div>
+    </section>
+  )
+}
+
+/* ========================================================
+   11. Focus Sprint Ring Timer (Video 00:03 - 00:04)
+   ======================================================== */
+export function FocusTimerWidget() {
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const ft = p.focusTimer || DEFAULT_PLANNER_WIDGETS().focusTimer
+  const mode = ft.mode === 'deep' ? 'deep' : 'sprint'
+  const totalSec = mode === 'deep' ? 50 * 60 : 25 * 60
+
+  const [running, setRunning] = useState(false)
+  const [secondsLeft, setSecondsLeft] = useState(totalSec)
+
+  useEffect(() => {
+    if (!running) {
+      setSecondsLeft(mode === 'deep' ? 50 * 60 : 25 * 60)
+    }
+  }, [mode, running])
+
+  useEffect(() => {
+    if (!running) return
+    const id = setInterval(() => {
+      setSecondsLeft(prev => {
+        if (prev <= 1) {
+          setRunning(false)
+          const mins = mode === 'deep' ? 50 : 25
+          up(d => {
+            if (d.planner.focusTimer) {
+              d.planner.focusTimer.sessionsDone = Math.min(d.planner.focusTimer.sessionsTarget || 6, (d.planner.focusTimer.sessionsDone || 0) + 1)
+              d.planner.focusTimer.totalMinutesToday = (d.planner.focusTimer.totalMinutesToday || 0) + mins
+            }
+          })
+          sfx.chime()
+          confetti()
+          gain(25, 5)
+          emitToast('جلسه تمرکز کامل شد! +۲۵ XP', ft.activeTaskTitle || 'تمرکز عمیق', 'trophy')
+          return mode === 'deep' ? 50 * 60 : 25 * 60
+        }
+        return prev - 1
+      })
+    }, 1000)
+    return () => clearInterval(id)
+  }, [running, mode, ft.activeTaskTitle, up])
+
+  const switchMode = (nextMode: 'sprint' | 'deep') => {
+    setRunning(false)
+    setSecondsLeft(nextMode === 'deep' ? 50 * 60 : 25 * 60)
+    up(d => {
+      if (d.planner.focusTimer) d.planner.focusTimer.mode = nextMode
+    })
+    sfx.tap()
+  }
+
+  const taskOptions = useMemo(() => {
+    const items: string[] = []
+    for (const item of p.top3 || []) {
+      if (item.title && !items.includes(item.title)) items.push(item.title)
+    }
+    for (const tsk of s.tasks || []) {
+      if (tsk.title && !tsk.done && !items.includes(tsk.title)) items.push(tsk.title)
+    }
+    if (ft.activeTaskTitle && !items.includes(ft.activeTaskTitle)) items.unshift(ft.activeTaskTitle)
+    return items.slice(0, 8)
+  }, [p.top3, s.tasks, ft.activeTaskTitle])
+
+  const r = 64
+  const circ = 2 * Math.PI * r
+  const elapsedPct = Math.max(0, Math.min(1, (totalSec - secondsLeft) / Math.max(1, totalSec)))
+  const strokeOffset = running ? circ * (1 - (1 - elapsedPct)) : 0
+  const sessionsDone = Math.min(ft.sessionsTarget || 6, ft.sessionsDone || 0)
+
+  return (
+    <section className="glass vcard focus-timer-card">
+      <div className="vcard-head">
+        <div>
+          <span className="vcard-eyebrow" style={{ color: '#34d399' }}>
+            <Timer size={13} />
+            <span>تایمر تمرکز</span>
+          </span>
+          <h3 className="vcard-title">جلسهٔ کار عمیق</h3>
+          <small className="num" style={{ opacity: 0.78 }}>
+            {fa(sessionsDone)} از {fa(ft.sessionsTarget || 6)} جلسه · {fa(ft.totalMinutesToday || 0)} دقیقه امروز
+          </small>
+        </div>
+
+        <div className="focus-session-dots" aria-hidden="true">
+          {Array.from({ length: ft.sessionsTarget || 6 }, (_, i) => (
+            <span key={i} className={'session-seg' + (i < sessionsDone ? ' done' : '')} />
+          ))}
+        </div>
+      </div>
+
+      {/* Mode Switch */}
+      <div className="focus-mode-switch" role="tablist" aria-label="مدت تایمر">
+        <button
+          type="button"
+          className={'focus-mode-btn' + (mode === 'sprint' ? ' active' : '')}
+          onClick={() => switchMode('sprint')}
+        >
+          اسپرینت ۲۵ دقیقه‌ای
+        </button>
+        <button
+          type="button"
+          className={'focus-mode-btn' + (mode === 'deep' ? ' active' : '')}
+          onClick={() => switchMode('deep')}
+        >
+          تمرکز عمیق ۵۰ دقیقه‌ای
+        </button>
+      </div>
+
+      {/* Circular Emerald Countdown Ring */}
+      <div className="focus-ring-stage">
+        <svg viewBox="0 0 160 160" className="focus-ring-svg">
+          <defs>
+            <linearGradient id="focusRingGrad" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#10b981" />
+              <stop offset="50%" stopColor="#34d399" />
+              <stop offset="100%" stopColor="#2dd4bf" />
+            </linearGradient>
+          </defs>
+          <circle cx="80" cy="80" r={r} fill="rgba(16,185,129,0.06)" stroke="rgba(255,255,255,0.12)" strokeWidth="8" />
+          <circle
+            cx="80"
+            cy="80"
+            r={r}
+            fill="none"
+            stroke="url(#focusRingGrad)"
+            strokeWidth="8"
+            strokeLinecap="round"
+            strokeDasharray={circ}
+            strokeDashoffset={running ? circ * elapsedPct : strokeOffset}
+            transform="rotate(-90 80 80)"
+            style={{ transition: 'stroke-dashoffset 0.6s linear' }}
+          />
+        </svg>
+        <div className="focus-ring-readout">
+          <span className={'focus-state-tag' + (running ? ' running' : '')}>
+            {running ? 'در حال تمرکز' : 'آماده'}
+          </span>
+          <b className="focus-time-big num">{fa(formatTimerMmSs(secondsLeft))}</b>
+          <small className="num">از {fa(mode === 'deep' ? 50 : 25)} دقیقه</small>
+        </div>
+      </div>
+
+      {/* Task Selector */}
+      <div className="focus-task-picker">
+        <label htmlFor="focus-task-sel">در حال کار روی…</label>
+        <select
+          id="focus-task-sel"
+          className="inp sm"
+          value={ft.activeTaskTitle}
+          onChange={e => {
+            const val = e.target.value
+            up(d => {
+              if (d.planner.focusTimer) d.planner.focusTimer.activeTaskTitle = val
+            })
+            sfx.tap()
+          }}
+        >
+          {taskOptions.map(t => (
+            <option key={t} value={t}>{t}</option>
+          ))}
+        </select>
+      </div>
+
+      <div className="focus-cta-row">
+        <button
+          type="button"
+          className={'focus-start-btn' + (running ? ' is-running' : '')}
+          onClick={() => {
+            setRunning(r => !r)
+            sfx.tap()
+          }}
+        >
+          {running ? <Pause size={16} /> : <Play size={16} />}
+          <span>{running ? 'توقف موقت' : 'شروع تمرکز'}</span>
+        </button>
+        <button
+          type="button"
+          className="btn sm ghost focus-reset-btn"
+          onClick={() => {
+            setRunning(false)
+            setSecondsLeft(totalSec)
+            sfx.tap()
+          }}
+          title="بازنشانی تایمر"
+          aria-label="بازنشانی تایمر"
+        >
+          <RotateCcw size={15} />
+        </button>
+      </div>
+    </section>
+  )
+}
+
+/* ========================================================
+   12. Weekly Review Reflection Card (Video 00:06 - 00:07)
+   ======================================================== */
+export function WeeklyReviewWidget() {
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const wr = p.weeklyReview || DEFAULT_PLANNER_WIDGETS().weeklyReview
+
+  return (
+    <section className="glass vcard weekly-review-card">
+      <div className="vcard-head">
+        <div>
+          <span className="vcard-eyebrow">
+            <NotebookPen size={13} />
+            <span>بازبینی هفتگی</span>
+          </span>
+          <h3 className="vcard-title">{wr.weekLabel}</h3>
+          <small style={{ opacity: 0.78 }}>چند خط آرام در پایان هفته بنویس</small>
+        </div>
+      </div>
+
+      <div className="weekly-review-grid">
+        <div className="review-box">
+          <label htmlFor="wr-well">چه چیزی این هفته خوب پیش رفت؟</label>
+          <textarea
+            id="wr-well"
+            className="inp review-area"
+            placeholder="دستاوردها، عادت‌های ماندگار یا لحظه‌های خوب…"
+            value={wr.wentWell}
+            onChange={e => {
+              const v = e.target.value
+              up(d => {
+                if (d.planner.weeklyReview) d.planner.weeklyReview.wentWell = v
+              })
+            }}
+          />
+        </div>
+        <div className="review-box">
+          <label htmlFor="wr-improve">چه چیزی را می‌توانم بهبود دهم؟</label>
+          <textarea
+            id="wr-improve"
+            className="inp review-area"
+            placeholder="تغییر کوچک یا تمرکز هفتهٔ آینده…"
+            value={wr.toImprove}
+            onChange={e => {
+              const v = e.target.value
+              up(d => {
+                if (d.planner.weeklyReview) d.planner.weeklyReview.toImprove = v
+              })
+            }}
+          />
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/* ========================================================
+   13. Top 5-Card KPI Overview Ribbon (Video 00:00)
+   ======================================================== */
+export function PlannerKpiStripWidget({
+  onNavigateTab,
+  onOpenSection,
+}: {
+  onNavigateTab?: (tab: 'today' | 'goals' | 'garden' | 'home') => void
+  onOpenSection?: (sec: string) => void
+}) {
+  const [s, up] = useLunar()
+  const t = todayIso()
+  const p = getPlanner(s)
+  const glasses = s.water?.[t] || 0
+  const steps = p.stepsByDay?.today || 0
+  const stepsTarget = p.stepsTarget || 8000
+  const books = p.bookshelf || []
+  const leadBook = books[0]
+  const readPct = leadBook ? Math.round((leadBook.read / Math.max(1, leadBook.total)) * 100) : 0
+  const budget = p.dailyBudget || { spent: 350000, limit: 1200000 }
+  const budgetLeft = Math.max(0, budget.limit - budget.spent)
+  const nextTrip = p.travelCards?.[0]
+
+  return (
+    <div className="planner-kpi-strip" aria-label="خلاصه وضعیت امروز">
+      <button
+        type="button"
+        className="kpi-pill-card"
+        onClick={e => {
+          up(d => { d.water[t] = (d.water[t] || 0) + 1 })
+          sfx.pour()
+          burst(e.clientX || 120, e.clientY || 280, '#38bdf8', 12)
+          gain(1)
+        }}
+        title="کلیک برای ثبت +۱ لیوان آب"
+      >
+        <div className="kpi-icon kpi-sky"><Droplets size={16} /></div>
+        <div className="kpi-copy">
+          <small>آب امروز (+۱)</small>
+          <b className="num">{fa(glasses)} / ۸ لیوان</b>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        className="kpi-pill-card"
+        onClick={() => {
+          sfx.tap()
+          onNavigateTab?.('home')
+        }}
+      >
+        <div className="kpi-icon kpi-emerald"><Footprints size={16} /></div>
+        <div className="kpi-copy">
+          <small>قدم‌های امروز</small>
+          <b className="num">{fa(steps.toLocaleString('fa-IR'))} / {fa(stepsTarget.toLocaleString('fa-IR'))}</b>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        className="kpi-pill-card"
+        onClick={() => {
+          sfx.tap()
+          onNavigateTab?.('garden')
+        }}
+      >
+        <div className="kpi-icon kpi-amber"><BookOpen size={16} /></div>
+        <div className="kpi-copy">
+          <small>مطالعه کتاب</small>
+          <b className="num">{fa(readPct)}٪ · {leadBook?.faTitle?.split('،')[0] || 'کتاب'}</b>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        className="kpi-pill-card"
+        onClick={() => {
+          sfx.tap()
+          onOpenSection ? onOpenSection('finance') : onNavigateTab?.('home')
+        }}
+      >
+        <div className="kpi-icon kpi-rose"><Wallet size={16} /></div>
+        <div className="kpi-copy">
+          <small>بودجه مانده</small>
+          <b className="num">{fa((budgetLeft / 1000).toLocaleString('fa-IR'))} هزار ت</b>
+        </div>
+      </button>
+
+      <button
+        type="button"
+        className="kpi-pill-card"
+        onClick={() => {
+          sfx.tap()
+          onNavigateTab?.('goals')
+        }}
+      >
+        <div className="kpi-icon kpi-violet"><CalendarHeart size={16} /></div>
+        <div className="kpi-copy">
+          <small>{nextTrip?.destination || 'رویداد نزدیک'}</small>
+          <b className="num">{fa(nextTrip?.daysLeft || 11)} روز مانده</b>
+        </div>
+      </button>
     </div>
   )
 }
+

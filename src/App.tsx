@@ -1,5 +1,28 @@
+import {
+  Search,
+  Undo2,
+  Moon as MoonIcon,
+  Sun as SunIcon,
+  SunMoon,
+  Cloud,
+  Calendar as CalendarIcon,
+  Compass,
+  Droplets,
+  Wallet,
+  BookOpen,
+  LayoutGrid,
+  Plus,
+  X,
+  Trophy,
+  Sparkles,
+  Stethoscope,
+  Zap,
+  ShieldCheck,
+} from 'lucide-react'
 import { useEffect, useState, useRef } from 'react'
 import { undo, useLunar, level, xpFor, titleOf, frameFor, storageWarn, downloadBackup, get, update } from './store'
+import { useCloudSync } from './cloudSync'
+import { CloudAccountCard } from './CloudAccountCard'
 import { Room, ZONES } from './Room'
 import { Widget } from './Widgets'
 import { Scene } from './Scene'
@@ -12,10 +35,11 @@ import { Today } from './Today'
 import { Insights } from './Insights'
 import { Lock } from './Lock'
 import { Boundary } from './ui'
-import { fxState, burst, sfx } from './fx'
+import { fxState, burst, sfx, subscribeToast, ToastNotice } from './fx'
 import { fa } from './jalali'
 import { checkAiStatus } from './ai'
 import { ZONE_ART } from './assets/art'
+import { SectionIcon } from './SectionIcon'
 import { Tasks, Calendar, Focus, Report } from './sec_plan'
 import { Journal, Notes, Habits, Goals, Health, Meds, Cycle } from './sec_life'
 import { Library, Beauty, Finance, Lists, Assistant, Player, Game, Settings, MiniPlayer } from './sec_more'
@@ -61,10 +85,12 @@ type Portal = { zone: any; tab: string; x: number; y: number; phase: 'in' | 'out
 
 export default function App() {
   const [s] = useLunar()
+  const cloud = useCloudSync()
   const st = s.settings
   const lang = st.lang
   const [portal, setPortal] = useState<Portal | null>(null)
   const [menu, setMenu] = useState(false)
+  const [accountOpen, setAccountOpen] = useState(false)
   const [q, setQ] = useState('')
   const [zoom, setZoom] = useState(1)
   const swipe = useRef<any>(null)
@@ -74,6 +100,7 @@ export default function App() {
   const [editHot, setEditHot] = useState(false)
   const [drag, setDrag] = useState('')
   const [toast, setToast] = useState('')
+  const [xpToast, setXpToast] = useState<ToastNotice | null>(null)
 
   const startDrag = (id: string, e: any) => {
     e.preventDefault()
@@ -103,6 +130,16 @@ export default function App() {
 
   useEffect(() => {
     checkAiStatus()
+    let timer: number | undefined
+    const unsub = subscribeToast(notice => {
+      setXpToast(notice)
+      if (timer) window.clearTimeout(timer)
+      timer = window.setTimeout(() => setXpToast(null), 3200)
+    })
+    return () => {
+      if (timer) window.clearTimeout(timer)
+      unsub()
+    }
   }, [])
 
   useEffect(() => {
@@ -231,12 +268,26 @@ export default function App() {
         </div>
         <button
           type="button"
+          className={'x modebtn cloud-nav-btn' + (cloud.user ? ' connected' : '')}
+          title="حساب کاربری و همگام‌سازی ابری"
+          aria-label="cloud-account"
+          onClick={() => setAccountOpen(true)}
+        >
+          {cloud.user?.photoURL ? (
+            <img src={cloud.user.photoURL} alt="" className="top-user-av" referrerPolicy="no-referrer" />
+          ) : (
+            <Cloud size={17} />
+          )}
+          {cloud.user && <i className={`cloud-dot ${cloud.status}`} aria-hidden="true" />}
+        </button>
+        <button
+          type="button"
           className="x modebtn"
           title="جست‌وجو (Ctrl+K)"
           aria-label="search"
           onClick={() => setMenu(true)}
         >
-          ⌕
+          <Search size={17} />
         </button>
         <button
           type="button"
@@ -248,7 +299,7 @@ export default function App() {
             setTimeout(() => setToast(''), 3000)
           }}
         >
-          ↶
+          <Undo2 size={17} />
         </button>
         <button
           type="button"
@@ -263,13 +314,24 @@ export default function App() {
             sfx.tap()
           }}
         >
-          {st.mode === 'dark' ? '🌙' : st.mode === 'light' ? '☀️' : '🌗'}
+          {st.mode === 'dark' ? <MoonIcon size={17} /> : st.mode === 'light' ? <SunIcon size={17} /> : <SunMoon size={17} />}
         </button>
       </header>
 
       {toast && (
         <div className="banner toast slidein" onClick={() => setToast('')}>
           {toast}
+        </div>
+      )}
+      {xpToast && (
+        <div className={`xp-toast-card glass ${xpToast.tone || 'xp'}`} role="status" onClick={() => setXpToast(null)}>
+          <span className="xp-toast-icon">
+            {xpToast.tone === 'trophy' ? <Trophy size={16} /> : <Sparkles size={16} />}
+          </span>
+          <div className="xp-toast-copy">
+            <b>{xpToast.title}</b>
+            {xpToast.subtitle && <small>{xpToast.subtitle}</small>}
+          </div>
         </div>
       )}
       {storageWarn && (
@@ -351,61 +413,41 @@ export default function App() {
             </div>
           </div>
         ) : (
-          <>
-            <GlassHome zones={ZONES} sections={SECTIONS} lang={lang} onOpen={(z: any, tab: string, e: any) => open(z, tab, e)} />
-            <div className="widgets">
-              {st.widgets
-                .filter((w: any) => w.on && !['waterCup', 'sleepArc', 'balance', 'yearBoard'].includes(w.id))
-                .map((w: any) => (
-                  <div
-                    key={w.id}
-                    data-wid={w.id}
-                    className={'wg' + (w.wide ? ' wide' : '') + (w.id === 'sky' ? ' skywg' : '') + (drag === w.id ? ' dragging' : '')}
-                  >
-                    <div className="wh">
-                      <button className="grip" onPointerDown={e => startDrag(w.id, e)} aria-label="move">⠿</button>
-                      <button
-                        onClick={() =>
-                          update(d => {
-                            const x = d.settings.widgets.find((q: any) => q.id === w.id)
-                            x.wide = !x.wide
-                          })
-                        }
-                      >
-                        ↔
-                      </button>
-                      <button
-                        onClick={() =>
-                          update(d => {
-                            d.settings.widgets.find((q: any) => q.id === w.id).on = false
-                          })
-                        }
-                      >
-                        ✕
-                      </button>
-                    </div>
-                    <Boundary>
-                      <Widget id={w.id} />
-                    </Boundary>
-                  </div>
-                ))}
-            </div>
-          </>
+          <GlassHome zones={ZONES} sections={SECTIONS} lang={lang} onOpen={(z: any, tab: string, e: any) => open(z, tab, e)} />
         )}
       </main>
 
       <MiniPlayer />
-      {!portal && !menu && (
+      {!portal && !menu && !accountOpen && (
         <button className="fab" onClick={() => setQa(true)} aria-label="افزودن سریع" title="افزودن سریع هوشمند">
-          ＋
+          <Plus size={24} strokeWidth={2.4} />
         </button>
       )}
       {qa && <QuickAdd onClose={() => setQa(false)} />}
 
+      {accountOpen && (
+        <div className="sheet center-sheet" onClick={() => setAccountOpen(false)}>
+          <div className="glass account-sheet" onClick={e => e.stopPropagation()}>
+            <div className="row between" style={{ marginBottom: 10 }}>
+              <b style={{ fontSize: 16 }}>حساب و حافظهٔ ابری</b>
+              <button type="button" className="x" onClick={() => setAccountOpen(false)} aria-label="بستن">
+                <X size={18} />
+              </button>
+            </div>
+            <CloudAccountCard compact />
+          </div>
+        </div>
+      )}
+
       {!s.seen && (
         <div className="sheet center-sheet">
           <div className="glass onb">
-            <div style={{ fontSize: 60, marginBottom: 8 }}>{['🌙', '🩺', '⚡', '🔒'][step]}</div>
+            <div className="onb-icon-orb">
+              {step === 0 && <MoonIcon size={34} />}
+              {step === 1 && <Stethoscope size={34} />}
+              {step === 2 && <Zap size={34} />}
+              {step === 3 && <ShieldCheck size={34} />}
+            </div>
             <h3>{['سلام رویا جان — به LUNAR خوش آمدی', 'سیستم زندگی شخصی و آکادمیک تو', 'افزودن سریع با یک جمله', 'داده‌هایت فقط مال توست'][step]}</h3>
             <p>
               {[
@@ -431,29 +473,27 @@ export default function App() {
 
       <nav className="dock" aria-label="ناوبری اصلی">
         {[
-          { id: 'today', fa: 'امروز', en: 'Today', ic: '📅' },
-          { id: 'goals', fa: 'برنامه‌ها', en: 'Plans', ic: '🧭' },
-          { id: 'health', fa: 'سلامتی', en: 'Health', ic: '💧' },
-          { id: 'finance', fa: 'مالی', en: 'Finance', ic: '💰' },
-          { id: 'events', fa: 'خانواده', en: 'Family', ic: '🎂' },
-          { id: 'library', fa: 'کتابخانه', en: 'Library', ic: '📚' },
-          { id: 'journal', fa: 'روزنوشت', en: 'Journal', ic: '📓' },
-        ].map(tab => (
+          { id: 'today', fa: 'امروز', en: 'Today', Icon: CalendarIcon },
+          { id: 'goals', fa: 'اهداف', en: 'Goals', Icon: Compass },
+          { id: 'health', fa: 'سلامت', en: 'Health', Icon: Droplets },
+          { id: 'finance', fa: 'مالی', en: 'Finance', Icon: Wallet },
+          { id: 'library', fa: 'کتابخانه', en: 'Library', Icon: BookOpen },
+        ].map(({ id, fa: faLabel, en: enLabel, Icon }) => (
           <button
-            key={tab.id}
+            key={id}
             type="button"
             className="dock-item-btn"
             onClick={e => {
               burst(e.clientX, e.clientY)
-              open(GROUP_OF(tab.id), tab.id, e)
+              open(GROUP_OF(id), id, e)
             }}
           >
-            <span>{tab.ic}</span>
-            <small>{lang === 'en' ? tab.en : tab.fa}</small>
+            <Icon size={19} strokeWidth={1.9} />
+            <small>{lang === 'en' ? enLabel : faLabel}</small>
           </button>
         ))}
         <button type="button" className="dock-item-btn" onClick={() => setMenu(true)}>
-          <span>✨</span>
+          <LayoutGrid size={19} strokeWidth={1.9} />
           <small>{lang === 'en' ? 'All' : 'همه'}</small>
         </button>
       </nav>
@@ -510,7 +550,9 @@ export default function App() {
                             open(GROUP_OF(r[3]), r[3], e)
                           }}
                         >
-                          <span>{r[0]}</span>
+                          <span className="search-res-ic">
+                            <SectionIcon id={r[3]} size={16} />
+                          </span>
                           <span className="grow ell">{r[1]}</span>
                           <small>{r[2]}</small>
                         </button>
@@ -529,7 +571,9 @@ export default function App() {
                     open(GROUP_OF(id), id, e)
                   }}
                 >
-                  <span>{v.ic}</span>
+                  <span className="menu-ic-badge" style={{ color: GROUP_OF(id).color }}>
+                    <SectionIcon id={id} size={22} color={GROUP_OF(id).color} />
+                  </span>
                   <b>{v.fa}</b>
                   <small>{v.en}</small>
                 </button>
@@ -555,15 +599,19 @@ export default function App() {
         >
           <div className="pin">
             <div className="phead">
-              <b>{portal.zone.e} {lang === 'en' ? portal.zone.en : portal.zone.fa}</b>
+              <b className="inline-ic">
+                <SectionIcon id={portal.zone.id} size={18} color={portal.zone.color} />
+                <span>{lang === 'en' ? portal.zone.en : portal.zone.fa}</span>
+              </b>
               <button className="btn ghost sm" onClick={close}>
                 {lang === 'en' ? 'Close' : 'بستن'} ✕
               </button>
             </div>
             <div className="tabs">
               {portal.zone.tabs.map((t: string) => (
-                <button key={t} className={'tab' + (portal.tab === t ? ' on' : '')} onClick={() => setPortal({ ...portal, tab: t })}>
-                  {SECTIONS[t].ic} {lang === 'en' ? SECTIONS[t].en : SECTIONS[t].fa}
+                <button key={t} className={'tab inline-ic' + (portal.tab === t ? ' on' : '')} onClick={() => setPortal({ ...portal, tab: t })}>
+                  <SectionIcon id={t} size={14} />
+                  <span>{SECTIONS[t].en && lang === 'en' ? SECTIONS[t].en : SECTIONS[t].fa}</span>
                 </button>
               ))}
             </div>

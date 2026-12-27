@@ -1,0 +1,101 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private profile and sync metadata owned strictly by the authenticated user.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the profile owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email used for cross-device identity.",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google account.",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Optional avatar URL.",
+          "maxLength": 1000
+        },
+        "schemaVersion": {
+          "type": "number",
+          "description": "Current LUNAR state schema version."
+        },
+        "lastDevice": {
+          "type": "string",
+          "description": "Friendly name or ID of the last device that synced.",
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of initial profile creation."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of latest profile update."
+        }
+      },
+      "required": ["ownerId", "schemaVersion", "createdAt", "updatedAt"]
+    },
+    "StateSlice": {
+      "title": "StateSlice",
+      "description": "Compact partitioned slice of the user's LUNAR planner state for real-time cross-device sync under the 1MB Firestore document limit.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sliceKey": {
+          "type": "string",
+          "enum": ["core", "planning", "life", "knowledge", "planner", "settings"],
+          "description": "Partition identifier for this state slice."
+        },
+        "payload": {
+          "type": "object",
+          "description": "Native Firestore map storing the slice data (never a JSON string)."
+        },
+        "rev": {
+          "type": "number",
+          "description": "Monotonic client revision counter for conflict ordering."
+        },
+        "deviceId": {
+          "type": "string",
+          "description": "Identifier of the device that wrote this revision.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last update."
+        }
+      },
+      "required": ["ownerId", "sliceKey", "payload", "rev", "deviceId", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account metadata. Accessible strictly by the owning verified user."
+    },
+    "/users/{userId}/slices/{sliceId}": {
+      "schema": { "$ref": "#/entities/StateSlice" },
+      "description": "Partitioned planner state slices synced in real time across the user's devices."
+    }
+  }
+}

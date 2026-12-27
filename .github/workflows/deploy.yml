@@ -34,11 +34,19 @@ jobs:
             npm install --no-audit --no-fund
           fi
 
+      - name: Typecheck and run unit tests
+        run: |
+          npm run lint
+          npx tsx --test src/profile.test.ts src/plannerDefaults.test.ts
+
       - name: Build static site for GitHub Pages
         run: |
           npm run build:pages
+          rm -rf dist/assets/aistudio
           cp dist/index.html dist/404.html
           touch dist/.nojekyll
+          test -s dist/index.html && test -s dist/404.html
+          ls -la dist/assets
 
       - name: Configure GitHub Pages
         id: pages

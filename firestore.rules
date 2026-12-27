@@ -1,0 +1,149 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerified() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSliceKey(key) {
+      return key in ['core', 'planning', 'life', 'knowledge', 'planner', 'settings'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return (
+        data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.schemaVersion is int &&
+        data.schemaVersion >= 1 &&
+        data.schemaVersion <= 50 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 120)) &&
+        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
+        (!('lastDevice' in data) || (data.lastDevice is string && data.lastDevice.size() <= 120)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp
+      );
+    }
+
+    function isValidStateSlice(data, userId, sliceId) {
+      return (
+        data.ownerId is string &&
+        data.ownerId == userId &&
+        data.ownerId == request.auth.uid &&
+        data.sliceKey is string &&
+        data.sliceKey == sliceId &&
+        isValidSliceKey(data.sliceKey) &&
+        data.payload is map &&
+        data.payload.size() <= 200 &&
+        data.rev is int &&
+        data.rev >= 1 &&
+        data.rev <= 1000000000 &&
+        data.deviceId is string &&
+        data.deviceId.size() >= 1 &&
+        data.deviceId.size() <= 128 &&
+        data.deviceId.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.updatedAt is timestamp
+      );
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if (
+        isValidId(userId) &&
+        isOwner(userId) &&
+        incoming().keys().hasAll(['ownerId', 'schemaVersion', 'createdAt', 'updatedAt']) &&
+        incoming().keys().hasOnly(['ownerId', 'email', 'displayName', 'photoURL', 'schemaVersion', 'lastDevice', 'createdAt', 'updatedAt']) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time
+      );
+
+      allow update: if (
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'photoURL', 'schemaVersion', 'lastDevice', 'updatedAt'])
+      );
+
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /slices/{sliceId} {
+        allow get: if (
+          isValidId(userId) &&
+          isValidId(sliceId) &&
+          isValidSliceKey(sliceId) &&
+          isOwner(userId)
+        );
+
+        allow list: if (
+          isOwner(userId) &&
+          resource.data.ownerId == request.auth.uid
+        );
+
+        allow create: if (
+          isValidId(userId) &&
+          isValidId(sliceId) &&
+          isValidSliceKey(sliceId) &&
+          isOwner(userId) &&
+          incoming().keys().hasAll(['ownerId', 'sliceKey', 'payload', 'rev', 'deviceId', 'updatedAt']) &&
+          incoming().keys().hasOnly(['ownerId', 'sliceKey', 'payload', 'rev', 'deviceId', 'updatedAt']) &&
+          isValidStateSlice(incoming(), userId, sliceId) &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/users/$(userId))
+        );
+
+        allow update: if (
+          isValidId(userId) &&
+          isValidId(sliceId) &&
+          isValidSliceKey(sliceId) &&
+          isOwner(userId) &&
+          isValidStateSlice(incoming(), userId, sliceId) &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().sliceKey == existing().sliceKey &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['payload', 'rev', 'deviceId', 'updatedAt']) &&
+          exists(/databases/$(database)/documents/users/$(userId))
+        );
+
+        allow delete: if (
+          isValidId(userId) &&
+          isValidId(sliceId) &&
+          isValidSliceKey(sliceId) &&
+          isOwner(userId)
+        );
+      }
+    }
+  }
+}

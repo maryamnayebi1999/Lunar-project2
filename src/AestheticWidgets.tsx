@@ -1,916 +1,113 @@
 import { useState, useEffect, useMemo } from 'react'
-import { useLunar, gain, level, xpFor, titleOf } from './store'
-import { fa, fmtJ, todayIso, addDays, parseIso } from './jalali'
-import { sfx, burst, floatEmoji, confetti } from './fx'
-import { useMusic, toggleMusic, TRACKS } from './music'
+import { createPortal } from 'react-dom'
+import {
+  Droplets,
+  Dumbbell,
+  MoonStar,
+  Flower2,
+  BookOpen,
+  Laptop,
+  SunMedium,
+  Sparkles,
+  PiggyBank,
+  PhoneCall,
+  Flame,
+  Plus,
+  Check,
+  Pencil,
+  ArrowUp,
+  ChevronLeft,
+  Plane,
+  Microscope,
+  Syringe,
+  Languages,
+  HeartPulse,
+  Shield,
+  BookMarked,
+  RotateCcw,
+  X,
+  Play,
+  Square,
+  RotateCw,
+} from 'lucide-react'
+import { useLunar, gain, level, xpFor } from './store'
+import { fa, todayIso, addDays } from './jalali'
+import { sfx, burst, floatEmoji, emitToast, confetti } from './fx'
 import { GoalStatus } from './profile'
 import { StatusTag } from './sec_career'
+import { ART, ZONE_ART, BannerSceneId } from './assets/art'
+import {
+  DEFAULT_PLANNER_WIDGETS,
+  BookshelfBook,
+  computeSunArcPoint,
+  calculateReadingFinishDays,
+  formatMinutesRange,
+} from './plannerDefaults'
 
-export type LandscapeTheme = 'bloom' | 'village' | 'galaxy'
+export { LandscapeBanner, type LandscapeTheme } from './HeroBannerEngine'
 
-const BLOOM_COLORS = [
-  { p: '#ff9ec4', p2: '#ff6ba3', c: '#ffe88a', g: 'rgba(255,158,196,.72)' },
-  { p: '#c7a4ff', p2: '#9b72f5', c: '#fff0a8', g: 'rgba(199,164,255,.72)' },
-  { p: '#ffb594', p2: '#f4845f', c: '#fff4c2', g: 'rgba(255,181,148,.72)' },
-  { p: '#ffe184', p2: '#f6b93b', c: '#fff8db', g: 'rgba(255,225,132,.75)' },
-  { p: '#92d8ff', p2: '#5bb4f0', c: '#fff3a1', g: 'rgba(146,216,255,.72)' },
-]
-
-const ORNAMENT_COLORS = [
-  { a: '#ffe4a3', b: '#f59e0b', g: 'rgba(255,212,112,.78)', shape: 'round' as const },
-  { a: '#ffd1e3', b: '#ec4899', g: 'rgba(255,155,198,.72)', shape: 'drop' as const },
-  { a: '#c7f0ff', b: '#38bdf8', g: 'rgba(125,211,252,.72)', shape: 'round' as const },
-  { a: '#e5d4ff', b: '#a855f7', g: 'rgba(192,132,252,.72)', shape: 'lantern' as const },
-  { a: '#c9ffe5', b: '#34d399', g: 'rgba(110,231,183,.7)', shape: 'drop' as const },
-  { a: '#ffd4c4', b: '#f97316', g: 'rgba(251,146,60,.72)', shape: 'round' as const },
-]
-
-const GALAXY_COLORS = [
-  { a: '#fff4cc', b: '#fbbf24', g: 'rgba(255,224,122,.82)', shape: 'star' as const },
-  { a: '#efe1ff', b: '#c084fc', g: 'rgba(192,132,252,.78)', shape: 'moon' as const },
-  { a: '#d4f4ff', b: '#67e8f9', g: 'rgba(103,232,249,.75)', shape: 'planet' as const },
-  { a: '#ffd9ec', b: '#f472b6', g: 'rgba(244,114,182,.75)', shape: 'drop' as const },
-]
-
-function shortTitle(t: string) {
-  return (t || '').split('·')[0].trim()
-}
-
-export function LandscapeBanner({ onOpenZone: _onOpenZone }: { onOpenZone?: (zoneId: string, tabId: string) => void }) {
-  const [s, up] = useLunar()
-  const music = useMusic()
-  const [theme, setTheme] = useState<LandscapeTheme>((s.settings?.landscapeTheme as LandscapeTheme) || 'bloom')
-  const [now, setNow] = useState(new Date())
-  const [hoveredId, setHoveredId] = useState<number | null>(null)
-  const [justToggledId, setJustToggledId] = useState<number | null>(null)
-
-  useEffect(() => {
-    const id = setInterval(() => setNow(new Date()), 1000)
-    return () => clearInterval(id)
-  }, [])
-
-  const t = todayIso()
-  const h = now.getHours()
-  const greeting = h < 5 ? 'شب‌بخیر، رویا جان' : h < 11 ? 'صبح‌بخیر، رویا جان' : h < 17 ? 'روز‌بخیر، رویا جان' : h < 20 ? 'عصر‌بخیر، رویا جان' : 'شب‌بخیر، رویا جان'
-
-  const habits = s.habits || []
-  const displayHabits = habits.slice(0, 8)
-  const doneHabits = habits.filter((hab: any) => hab.log?.[t]).length
-  const totalHabits = habits.length
-  const allDone = totalHabits > 0 && doneHabits === totalHabits
-  const pStart = s.roya?.project180?.startDate || t
-  const pDay = Math.max(1, Math.min(180, Math.floor((parseIso(t).getTime() - parseIso(pStart).getTime()) / 864e5) + 1))
-  const curTrack = TRACKS.find(tr => tr.id === music.trackId) || TRACKS[0]
-
-  // Deterministic ambient stars, snow, motes, grass so renders never flicker
-  const stars = useMemo(
-    () =>
-      Array.from({ length: 34 }, (_, i) => ({
-        x: ((i * 197 + 41) % 980) + 10,
-        y: ((i * 73 + 19) % 165) + 8,
-        r: i % 7 === 0 ? 2.1 : i % 3 === 0 ? 1.4 : 0.9,
-        d: (i * 0.37) % 4,
-        dur: 2.2 + (i % 5) * 0.65,
-        spark: i % 9 === 0,
-      })),
-    []
-  )
-
-  const snowflakes = useMemo(
-    () =>
-      Array.from({ length: 32 }, (_, i) => ({
-        left: ((i * 31 + 7) % 100) + '%',
-        size: i % 5 === 0 ? 6 : i % 3 === 0 ? 4 : 2.6,
-        dur: 6.5 + (i % 6) * 1.6,
-        delay: -((i * 1.37) % 12),
-        drift: i % 2 === 0 ? 18 : -16,
-        op: i % 5 === 0 ? 0.85 : i % 3 === 0 ? 0.68 : 0.48,
-        blur: i % 6 === 0 ? 1.2 : 0,
-      })),
-    []
-  )
-
-  const motes = useMemo(
-    () =>
-      Array.from({ length: 14 }, (_, i) => ({
-        left: 6 + ((i * 71) % 88) + '%',
-        bottom: 12 + ((i * 29) % 48) + '%',
-        size: i % 3 === 0 ? 5 : 3.2,
-        dur: 4.5 + (i % 4) * 1.4,
-        delay: -((i * 0.9) % 6),
-      })),
-    []
-  )
-
-  const changeTheme = (newTheme: LandscapeTheme) => {
-    setTheme(newTheme)
-    setHoveredId(null)
-    up(d => {
-      d.settings.landscapeTheme = newTheme
-    })
-    sfx.tap()
-  }
-
-  const toggleHabit = (habId: number, e: any) => {
-    const target = habits.find((x: any) => x.id === habId)
-    const willBeDone = !target?.log?.[t]
-    up(d => {
-      const item = d.habits.find((x: any) => x.id === habId)
-      if (item) {
-        if (item.log?.[t]) delete item.log[t]
-        else item.log[t] = true
-      }
-    })
-    setJustToggledId(habId)
-    window.setTimeout(() => setJustToggledId(prev => (prev === habId ? null : prev)), 700)
-    sfx.done()
-    const rect = e.currentTarget?.getBoundingClientRect?.()
-    const x = e.clientX || (rect ? rect.left + rect.width / 2 : 240)
-    const y = e.clientY || (rect ? rect.top + rect.height / 2 : 160)
-    burst(
-      x,
-      y,
-      theme === 'bloom' ? (willBeDone ? '#ff9ec4' : '#c7a4ff') : theme === 'village' ? '#ffd978' : '#d8b4fe',
-      willBeDone ? 20 : 10
+/* --------------------------------------------------------
+   Shared Helper: Crisp Miniature Scene Charm for Habits
+   -------------------------------------------------------- */
+function SceneMiniCharm({ theme, lit, color }: { theme: BannerSceneId; lit: boolean; color: string }) {
+  if (theme === 'koi') {
+    return (
+      <svg viewBox="0 0 28 28" className="habit-mini-charm" aria-hidden="true">
+        <path d="M14 14 L24 10 A11 11 0 1 1 22 6 Z" fill={lit ? '#15803d' : 'rgba(22,101,52,0.45)'} />
+        <g transform="translate(14,14)">
+          {[0, 60, 120, 180, 240, 300].map(a => (
+            <ellipse key={a} cx="0" cy="-4.5" rx="2.3" ry="5" fill={lit ? '#fbcfe8' : 'rgba(249,168,212,0.4)'} transform={`rotate(${a})`} />
+          ))}
+          <circle r="2.2" fill={lit ? '#fde047' : 'rgba(255,255,255,0.4)'} />
+        </g>
+      </svg>
     )
-    if (willBeDone) {
-      floatEmoji(x, y, theme === 'bloom' ? '🌸' : theme === 'village' ? '✨' : '⭐', 5)
-      gain(5)
-    }
   }
-
-  const statusText = allDone
-    ? theme === 'bloom'
-      ? 'تمام شکوفه‌ها باز شدند'
-      : theme === 'village'
-      ? 'همهٔ چراغ‌ها و ستاره روشن شدند'
-      : 'تمام ستاره‌های امشب می‌درخشند'
-    : `${fa(doneHabits)} از ${fa(totalHabits)} ${theme === 'bloom' ? 'شکوفه باز شده است' : theme === 'village' ? 'چراغ ریسه روشن است' : 'ستاره می‌درخشد'}`
-
-  const hoveredHabit = displayHabits.find((hab: any) => hab.id === hoveredId)
-
-  // Parabolic sag curve for catenary garland string in village & galaxy themes
-  // y(u) = y0 + sag * (1 - (2u-1)^2), u in [0,1]
-  const catenaryY = (u: number, y0 = 18, sag = 42) => y0 + sag * (1 - Math.pow(2 * u - 1, 2))
-  const count = Math.max(1, displayHabits.length)
-
+  if (theme === 'village') {
+    return (
+      <svg viewBox="0 0 28 28" className="habit-mini-charm" aria-hidden="true">
+        <rect x="11" y="2" width="6" height="3" rx="1" fill={lit ? '#ffd978' : '#94a3b8'} />
+        <circle cx="14" cy="15" r="9.5" fill={lit ? color : 'rgba(148,163,184,0.28)'} stroke="rgba(255,255,255,0.55)" strokeWidth="1" />
+        <ellipse cx="11" cy="11.5" rx="2" ry="3.2" fill="#fff" opacity={lit ? 0.55 : 0.25} transform="rotate(-24 11 11.5)" />
+      </svg>
+    )
+  }
+  if (theme === 'galaxy') {
+    return (
+      <svg viewBox="0 0 28 28" className="habit-mini-charm" aria-hidden="true">
+        <path
+          d="M14 4 L16.6 10.6 L23.5 11 L18.2 15.6 L19.8 22.4 L14 18.6 L8.2 22.4 L9.8 15.6 L4.5 11 L11.4 10.6 Z"
+          fill={lit ? '#fde047' : 'rgba(192,132,252,0.35)'}
+          stroke={lit ? '#fffbe6' : 'rgba(255,255,255,0.35)'}
+          strokeWidth="0.9"
+        />
+      </svg>
+    )
+  }
+  if (theme === 'coral') {
+    return (
+      <svg viewBox="0 0 28 28" className="habit-mini-charm" aria-hidden="true">
+        <path d="M5 18 Q14 7 23 18 Q14 23 5 18 Z" fill={lit ? '#f472b6' : 'rgba(148,163,184,0.35)'} />
+        <circle cx="14" cy="15" r="4.2" fill={lit ? '#fffbe6' : '#cbd5e1'} />
+      </svg>
+    )
+  }
   return (
-    <div className={`landscape-hero theme-${theme}${allDone ? ' all-lit' : ''}`}>
-      {/* Full-bleed Living Illustrated Sky & Terrain Canvas */}
-      <div className="landscape-canvas" aria-hidden="true">
-        {theme === 'bloom' && (
-          <svg viewBox="0 0 1000 320" preserveAspectRatio="xMidYMax slice" className="landscape-svg">
-            <defs>
-              <linearGradient id="skyBloom" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#4f3e78" />
-                <stop offset="30%" stopColor="#8d6296" />
-                <stop offset="56%" stopColor="#d48c92" />
-                <stop offset="78%" stopColor="#f7b999" />
-                <stop offset="100%" stopColor="#ffe4b5" />
-              </linearGradient>
-              <radialGradient id="sunHalo" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#fff8d6" stopOpacity="1" />
-                <stop offset="32%" stopColor="#ffe39d" stopOpacity="0.88" />
-                <stop offset="65%" stopColor="#ffbc8a" stopOpacity="0.32" />
-                <stop offset="100%" stopColor="#ffbc8a" stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="lakeGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#ffd1b3" stopOpacity="0.82" />
-                <stop offset="45%" stopColor="#d89aa6" stopOpacity="0.86" />
-                <stop offset="100%" stopColor="#6a4d82" stopOpacity="0.95" />
-              </linearGradient>
-              <linearGradient id="hillFar" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#9b6a8e" stopOpacity="0.82" />
-                <stop offset="100%" stopColor="#5d3f6e" stopOpacity="0.94" />
-              </linearGradient>
-              <linearGradient id="hillMid" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#54386e" />
-                <stop offset="100%" stopColor="#2e214d" />
-              </linearGradient>
-              <linearGradient id="meadowFront" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#2c4a46" />
-                <stop offset="38%" stopColor="#1e313e" />
-                <stop offset="100%" stopColor="#151b32" />
-              </linearGradient>
-              <linearGradient id="balloonStripe" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stopColor="#ff88a2" />
-                <stop offset="35%" stopColor="#ffe4ec" />
-                <stop offset="65%" stopColor="#ff7494" />
-                <stop offset="100%" stopColor="#ffd2a6" />
-              </linearGradient>
-            </defs>
-
-            <rect width="1000" height="320" fill="url(#skyBloom)" />
-
-            {/* Soft Sunset Stars high in violet sky */}
-            {stars.slice(0, 14).map((st, idx) => (
-              <circle
-                key={idx}
-                cx={st.x}
-                cy={st.y * 0.55}
-                r={st.r * 0.85}
-                fill="#fff6e0"
-                className="l-twinkle"
-                style={{ animationDelay: `${st.d}s`, animationDuration: `${st.dur + 1}s`, opacity: 0.48 }}
-              />
-            ))}
-
-            {/* Drifting Pastel Sunset Clouds */}
-            <g className="l-cloud c-slow">
-              <path d="M 60 92 Q 86 68 122 76 Q 152 54 192 72 Q 222 68 238 92 Z" fill="#ffe1dc" opacity="0.28" />
-            </g>
-            <g className="l-cloud c-med">
-              <path d="M 430 68 Q 456 46 492 54 Q 524 36 558 58 Q 588 54 606 72 Z" fill="#ffd9c9" opacity="0.24" />
-            </g>
-            <g className="l-cloud c-fast">
-              <path d="M 760 112 Q 782 94 812 100 Q 838 86 864 104 Q 886 102 898 116 Z" fill="#fff0d9" opacity="0.22" />
-            </g>
-
-            {/* Radiant Low Sun with Atmospheric Breathing Halo */}
-            <g className="l-sun-wrap">
-              <circle cx="520" cy="182" r="95" fill="url(#sunHalo)" className="l-halo-pulse" />
-              <circle cx="520" cy="182" r="32" fill="#fff7d6" opacity="0.96" />
-            </g>
-
-            {/* Tiny Gliding Birds */}
-            <g className="l-bird-flight">
-              <path d="M 465 92 Q 470 86 475 92 Q 480 86 485 92" fill="none" stroke="#48295c" strokeWidth="1.8" strokeLinecap="round" opacity="0.65" />
-              <path d="M 493 104 Q 497 99 501 104 Q 505 99 509 104" fill="none" stroke="#48295c" strokeWidth="1.4" strokeLinecap="round" opacity="0.55" />
-            </g>
-
-            {/* Distant Rolling Hills */}
-            <path d="M0 198 Q 160 148 330 182 Q 490 156 670 190 Q 830 142 1000 176 L 1000 260 L 0 260 Z" fill="url(#hillFar)" />
-
-            {/* Calm Mirror Lake */}
-            <rect x="0" y="196" width="1000" height="68" fill="url(#lakeGrad)" />
-            {/* Animated Shimmering Sun Reflection on Water */}
-            <g className="l-water-shimmer">
-              <ellipse cx="520" cy="204" rx="54" ry="3.2" fill="#fff6cf" opacity="0.72" />
-              <ellipse cx="520" cy="213" rx="76" ry="3.6" fill="#ffe6a8" opacity="0.58" />
-              <ellipse cx="520" cy="223" rx="46" ry="2.8" fill="#ffe6a8" opacity="0.46" />
-              <ellipse cx="520" cy="233" rx="64" ry="2.4" fill="#ffccb0" opacity="0.34" />
-              <ellipse cx="520" cy="242" rx="34" ry="1.8" fill="#ffe4c4" opacity="0.28" />
-            </g>
-
-            {/* Mid-ground Shore Ridge */}
-            <path d="M0 226 Q 210 192 405 228 L 0 278 Z" fill="url(#hillMid)" opacity="0.88" />
-            <path d="M 610 240 Q 770 188 1000 218 L 1000 280 L 610 280 Z" fill="url(#hillMid)" opacity="0.92" />
-
-            {/* Cozy Lakeside Cottage on Mid-Left Shore (Visible on Desktop & Mobile) */}
-            <g transform="translate(342, 178)">
-              {/* Smoke puffs */}
-              <circle cx="48" cy="-4" r="3.5" fill="#fff3ec" opacity="0.45" className="l-smoke s1" />
-              <circle cx="51" cy="-10" r="4.5" fill="#fff3ec" opacity="0.35" className="l-smoke s2" />
-              <circle cx="46" cy="-16" r="5" fill="#fff3ec" opacity="0.25" className="l-smoke s3" />
-              {/* Chimney */}
-              <rect x="44" y="0" width="8" height="16" fill="#3b264f" rx="1" />
-              {/* Roof & Body */}
-              <polygon points="-4,22 28,2 60,22" fill="#3b264f" />
-              <rect x="4" y="22" width="48" height="26" fill="#2a193f" rx="1" />
-              {/* Warm glowing windows */}
-              <rect x="13" y="29" width="11" height="10" fill="#ffd978" rx="1.5" className="l-candle" />
-              <rect x="33" y="29" width="10" height="10" fill="#ffd978" rx="1.5" className="l-candle" />
-              <rect x="25" y="34" width="6" height="14" fill="#4f2d4c" rx="1" />
-              {/* Little pine trees beside cottage */}
-              <polygon points="-14,48 -6,26 2,48" fill="#1e2d3b" />
-              <polygon points="62,48 70,22 78,48" fill="#1b303a" />
-            </g>
-
-            {/* Graceful Hot Air Balloon in Clear Open Sky */}
-            <g className="l-balloon-drift">
-              <g transform="translate(596, 126) scale(0.95)">
-                {/* Subtle balloon glow */}
-                <circle cx="0" cy="24" r="24" fill="#ffb899" opacity="0.22" />
-                {/* Envelope */}
-                <path d="M 0 -28 C 22 -28 24 -2 14 14 L 8 22 L -8 22 L -14 14 C -24 -2 -22 -28 0 -28 Z" fill="url(#balloonStripe)" />
-                {/* Curved vertical rib lines */}
-                <path d="M 0 -28 Q -7 -2 -3 22" fill="none" stroke="rgba(110,45,70,.24)" strokeWidth="1" />
-                <path d="M 0 -28 Q 7 -2 3 22" fill="none" stroke="rgba(110,45,70,.24)" strokeWidth="1" />
-                {/* Burner flame */}
-                <ellipse cx="0" cy="25" rx="3" ry="4" fill="#ffe680" className="l-candle" />
-                {/* Ropes */}
-                <line x1="-6" y1="22" x2="-4" y2="30" stroke="#ffe4c4" strokeWidth="0.9" opacity="0.8" />
-                <line x1="6" y1="22" x2="4" y2="30" stroke="#ffe4c4" strokeWidth="0.9" opacity="0.8" />
-                {/* Wicker Basket */}
-                <rect x="-5.5" y="30" width="11" height="8" rx="2" fill="#8b5a42" stroke="#ffd2a6" strokeWidth="0.6" />
-              </g>
-            </g>
-
-            {/* Foreground Rolling Meadow */}
-            <path d="M0 248 Q 220 226 480 250 Q 740 230 1000 246 L 1000 320 L 0 320 Z" fill="url(#meadowFront)" />
-            {/* Soft golden rim highlight along the grass crest */}
-            <path d="M0 248 Q 220 226 480 250 Q 740 230 1000 246" fill="none" stroke="#a6e3b6" strokeWidth="1.4" opacity="0.26" />
-            {/* Delicate Silhouette Grass Tufts */}
-            <g opacity="0.5" stroke="#18332f" strokeWidth="2.2" fill="none" strokeLinecap="round">
-              <path d="M 38 308 Q 34 290 28 282" />
-              <path d="M 44 308 Q 48 286 54 278" />
-              <path d="M 185 312 Q 182 294 176 286" />
-              <path d="M 340 310 Q 346 288 352 280" />
-              <path d="M 520 314 Q 515 296 509 289" />
-              <path d="M 690 310 Q 696 290 704 284" />
-              <path d="M 860 312 Q 854 292 848 284" />
-              <path d="M 945 308 Q 952 288 960 282" />
-            </g>
-          </svg>
-        )}
-
-        {theme === 'village' && (
-          <svg viewBox="0 0 1000 320" preserveAspectRatio="xMidYMax slice" className="landscape-svg">
-            <defs>
-              <linearGradient id="skyVillage" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#0d1733" />
-                <stop offset="48%" stopColor="#1b2d56" />
-                <stop offset="82%" stopColor="#2e4575" />
-                <stop offset="100%" stopColor="#46608e" />
-              </linearGradient>
-              <radialGradient id="moonGlowV" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#fffce8" stopOpacity="1" />
-                <stop offset="32%" stopColor="#fef0c7" stopOpacity="0.65" />
-                <stop offset="68%" stopColor="#b8d4ff" stopOpacity="0.18" />
-                <stop offset="100%" stopColor="#b8d4ff" stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="snowBack" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#b9cee8" stopOpacity="0.48" />
-                <stop offset="100%" stopColor="#4b648f" stopOpacity="0.72" />
-              </linearGradient>
-              <linearGradient id="snowMid" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#d7e6f7" />
-                <stop offset="100%" stopColor="#8ba9cf" />
-              </linearGradient>
-              <linearGradient id="snowFront" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#eef5ff" />
-                <stop offset="55%" stopColor="#c9dcf5" />
-                <stop offset="100%" stopColor="#8eaad0" />
-              </linearGradient>
-              <radialGradient id="lampGlow" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#ffe58f" stopOpacity="0.82" />
-                <stop offset="45%" stopColor="#fbbf24" stopOpacity="0.28" />
-                <stop offset="100%" stopColor="#fbbf24" stopOpacity="0" />
-              </radialGradient>
-            </defs>
-
-            <rect width="1000" height="320" fill="url(#skyVillage)" />
-
-            {/* Crisp Twinkling Starfield */}
-            {stars.map((st, idx) => (
-              <g key={idx}>
-                <circle
-                  cx={st.x}
-                  cy={st.y}
-                  r={st.r}
-                  fill={idx % 4 === 0 ? '#fef3c7' : '#e0eeff'}
-                  className="l-twinkle"
-                  style={{ animationDelay: `${st.d}s`, animationDuration: `${st.dur}s` }}
-                />
-                {st.spark && (
-                  <path
-                    d={`M ${st.x} ${st.y - 6} L ${st.x + 1.2} ${st.y - 1.2} L ${st.x + 6} ${st.y} L ${st.x + 1.2} ${st.y + 1.2} L ${st.x} ${st.y + 6} L ${st.x - 1.2} ${st.y + 1.2} L ${st.x - 6} ${st.y} L ${st.x - 1.2} ${st.y - 1.2} Z`}
-                    fill="#fffbe6"
-                    className="l-twinkle"
-                    style={{ animationDelay: `${st.d + 0.6}s`, animationDuration: `${st.dur + 1}s`, opacity: 0.72 }}
-                  />
-                )}
-              </g>
-            ))}
-
-            {/* Glowing Full Moon in Clear Open Night Sky */}
-            <g>
-              <circle cx="565" cy="88" r="82" fill="url(#moonGlowV)" className="l-halo-pulse" />
-              <circle cx="565" cy="88" r="24" fill="#fffbe8" />
-              <circle cx="558" cy="82" r="4" fill="#e5d7b0" opacity="0.35" />
-              <circle cx="573" cy="94" r="3" fill="#e5d7b0" opacity="0.28" />
-            </g>
-
-            {/* Distant Snowy Alpine Ridge */}
-            <path d="M0 210 Q 140 162 290 202 Q 460 154 640 198 Q 820 164 1000 198 L 1000 280 L 0 280 Z" fill="url(#snowBack)" />
-
-            {/* Soft Pine Forest Silhouettes */}
-            <g fill="#22365c" opacity="0.72">
-              {[58, 92, 132, 285, 315, 595, 622, 718, 855, 892, 928, 962].map((px, i) => {
-                const ph = 34 + (i % 3) * 14
-                const py = 228 + (i % 2) * 8
-                return (
-                  <g key={px}>
-                    <polygon points={`${px},${py - ph} ${px - 14},${py} ${px + 14},${py}`} />
-                    <polygon points={`${px},${py - ph} ${px - 7},${py - ph * 0.56} ${px + 7},${py - ph * 0.56}`} fill="#dbeafe" opacity="0.45" />
-                  </g>
-                )
-              })}
-            </g>
-
-            {/* Mid-ground Snow Hills */}
-            <path d="M0 238 Q 240 212 520 238 Q 780 214 1000 236 L 1000 320 L 0 320 Z" fill="url(#snowMid)" />
-
-            {/* Village Houses with Glowing Amber Windows & Chimney Smoke */}
-            {[
-              { x: 162, y: 204, w: 62, h: 42, roof: '#34476e', wall: '#202b48' },
-              { x: 348, y: 208, w: 58, h: 40, roof: '#3c4368', wall: '#242742' },
-              { x: 618, y: 210, w: 58, h: 38, roof: '#2f4569', wall: '#1d2b45' },
-              { x: 778, y: 202, w: 66, h: 44, roof: '#3d4066', wall: '#252642' },
-            ].map((hs, idx) => (
-              <g key={hs.x} transform={`translate(${hs.x}, ${hs.y})`}>
-                {/* Chimney smoke */}
-                <circle cx={hs.w - 10} cy="-8" r="3" fill="#e2eeff" opacity="0.42" className="l-smoke s1" style={{ animationDelay: `${idx * 0.8}s` }} />
-                <circle cx={hs.w - 6} cy="-16" r="4" fill="#e2eeff" opacity="0.32" className="l-smoke s2" style={{ animationDelay: `${idx * 0.8 + 0.6}s` }} />
-                {/* Chimney */}
-                <rect x={hs.w - 15} y="-2" width="9" height="18" fill="#1b243b" rx="1" />
-                {/* House Wall */}
-                <rect x="4" y="18" width={hs.w - 8} height={hs.h - 14} fill={hs.wall} rx="1.5" />
-                {/* Pitched Roof */}
-                <polygon points={`-4,20 ${hs.w / 2},-4 ${hs.w + 4},20`} fill={hs.roof} />
-                {/* Snow Cap on Roof */}
-                <path d={`M -6 20 L ${hs.w / 2} -6 L ${hs.w + 6} 20 Q ${hs.w - 6} 24 ${hs.w / 2} 19 Q 8 24 -6 20 Z`} fill="#eef6ff" />
-                {/* Cozy Candlelight Windows */}
-                <rect x="13" y="26" width="12" height="12" rx="1.5" fill="#ffd978" className="l-candle" style={{ animationDelay: `${idx * 0.5}s` }} />
-                <line x1="19" y1="26" x2="19" y2="38" stroke="#854d0e" strokeWidth="1" opacity="0.55" />
-                <line x1="13" y1="32" x2="25" y2="32" stroke="#854d0e" strokeWidth="1" opacity="0.55" />
-                <rect x={hs.w - 25} y="26" width="12" height="12" rx="1.5" fill="#ffd978" className="l-candle" style={{ animationDelay: `${idx * 0.5 + 0.7}s` }} />
-                <line x1={hs.w - 19} y1="26" x2={hs.w - 19} y2="38" stroke="#854d0e" strokeWidth="1" opacity="0.55" />
-                {/* Little Door */}
-                <rect x={hs.w / 2 - 4.5} y={hs.h - 10} width="9" height="14" rx="2" fill="#4f332c" />
-                {/* Warm Pool on Snow */}
-                <ellipse cx={hs.w / 2} cy={hs.h + 5} rx={hs.w * 0.45} ry="5" fill="#fde08d" opacity="0.22" />
-              </g>
-            ))}
-
-            {/* Vintage Lamppost with Soft Golden Cone */}
-            <g transform="translate(432, 224)">
-              <circle cx="0" cy="-2" r="24" fill="url(#lampGlow)" className="l-halo-pulse" />
-              <line x1="0" y1="0" x2="0" y2="42" stroke="#1e293b" strokeWidth="2.8" />
-              <circle cx="0" cy="-2" r="4.5" fill="#fff4bd" />
-              <path d="M -5 -6 L 5 -6 L 3 -10 L -3 -10 Z" fill="#1e293b" />
-            </g>
-
-            {/* Grand Illuminated Spruce / Christmas Tree (Centered for Desktop & Mobile) */}
-            <g transform="translate(495, 266)">
-              {/* Ground Shadow & Light Pool */}
-              <ellipse cx="0" cy="4" rx="44" ry="8" fill={allDone ? '#ffe48f' : '#9cc3e8'} opacity={allDone ? 0.36 : 0.25} />
-              {/* Trunk */}
-              <rect x="-5" y="-12" width="10" height="16" fill="#4b3124" rx="1" />
-              {/* Layered Pine Tiers */}
-              <polygon points="0,-108 -34,-12 34,-12" fill="#0d4a44" />
-              <polygon points="0,-124 -27,-42 27,-42" fill="#116154" />
-              <polygon points="0,-138 -20,-74 20,-74" fill="#157a65" />
-              {/* Snow Dusting on Tier Edges */}
-              <path d="M -20 -74 Q 0 -66 20 -74 L 16 -80 Q 0 -74 -16 -80 Z" fill="#eaf4ff" opacity="0.55" />
-              <path d="M -27 -42 Q 0 -32 27 -42 L 22 -48 Q 0 -41 -22 -48 Z" fill="#eaf4ff" opacity="0.52" />
-              {/* Twinkling Garland Lights on Tree */}
-              {[
-                [-10, -88, '#ffd978'],
-                [6, -94, '#ff9ec4'],
-                [-16, -64, '#9be2ff'],
-                [2, -62, '#ffd978'],
-                [16, -58, '#ff9ec4'],
-                [-22, -32, '#ffd978'],
-                [-6, -34, '#ff9ec4'],
-                [10, -28, '#9be2ff'],
-                [24, -26, '#ffd978'],
-              ].map(([lx, ly, lc]: any, i) => (
-                <circle
-                  key={i}
-                  cx={lx}
-                  cy={ly}
-                  r={allDone ? 3.2 : 2.5}
-                  fill={lc}
-                  className="l-twinkle"
-                  style={{ animationDelay: `${i * 0.28}s`, animationDuration: `${1.8 + (i % 3) * 0.5}s` }}
-                />
-              ))}
-              {/* Glowing Star Topper */}
-              <circle cx="0" cy="-140" r={allDone ? 20 : 12} fill="url(#lampGlow)" className="l-halo-pulse" />
-              <path
-                d="M 0 -150 L 2.8 -142.8 L 10.5 -142.5 L 4.4 -137.8 L 6.5 -130.5 L 0 -135 L -6.5 -130.5 L -4.4 -137.8 L -10.5 -142.5 L -2.8 -142.8 Z"
-                fill={allDone ? '#fff7bd' : '#fde047'}
-                className="l-star-pulse"
-              />
-            </g>
-
-            {/* Foreground Rolling Snowdrifts */}
-            <path d="M0 264 Q 260 246 540 268 Q 780 250 1000 262 L 1000 320 L 0 320 Z" fill="url(#snowFront)" />
-            {/* Tiny Snowman beside Pine Tree */}
-            <g transform="translate(566, 260)">
-              <circle cx="0" cy="0" r="8" fill="#f8fbff" />
-              <circle cx="0" cy="-11" r="6" fill="#f8fbff" />
-              <circle cx="0" cy="-20" r="4.5" fill="#fff" />
-              <rect x="-5" y="-16" width="10" height="3" rx="1.5" fill="#e11d48" />
-              <polygon points="0,-20 6,-19 0,-18" fill="#f97316" />
-              <circle cx="-1.6" cy="-21.2" r="0.8" fill="#1e293b" />
-              <circle cx="1.6" cy="-21.2" r="0.8" fill="#1e293b" />
-            </g>
-          </svg>
-        )}
-
-        {theme === 'galaxy' && (
-          <svg viewBox="0 0 1000 320" preserveAspectRatio="xMidYMax slice" className="landscape-svg">
-            <defs>
-              <linearGradient id="skyGalaxy" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#09041c" />
-                <stop offset="44%" stopColor="#1d0d42" />
-                <stop offset="78%" stopColor="#3c1b6f" />
-                <stop offset="100%" stopColor="#5d2d80" />
-              </linearGradient>
-              <radialGradient id="nebulaA" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#c084fc" stopOpacity="0.34" />
-                <stop offset="60%" stopColor="#9333ea" stopOpacity="0.1" />
-                <stop offset="100%" stopColor="#9333ea" stopOpacity="0" />
-              </radialGradient>
-              <radialGradient id="nebulaB" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#f472b6" stopOpacity="0.26" />
-                <stop offset="60%" stopColor="#7dd3fc" stopOpacity="0.08" />
-                <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0" />
-              </radialGradient>
-              <radialGradient id="moonHaloG" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stopColor="#f5ecff" stopOpacity="1" />
-                <stop offset="32%" stopColor="#d8b4fe" stopOpacity="0.58" />
-                <stop offset="70%" stopColor="#a855f7" stopOpacity="0.18" />
-                <stop offset="100%" stopColor="#a855f7" stopOpacity="0" />
-              </radialGradient>
-              <linearGradient id="lakeG" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#46226f" stopOpacity="0.88" />
-                <stop offset="100%" stopColor="#12072b" stopOpacity="0.98" />
-              </linearGradient>
-            </defs>
-
-            <rect width="1000" height="320" fill="url(#skyGalaxy)" />
-
-            {/* Breathing Cosmic Nebula Curtains */}
-            <ellipse cx="440" cy="118" rx="330" ry="86" fill="url(#nebulaA)" className="l-nebula-sway" />
-            <ellipse cx="670" cy="100" rx="230" ry="70" fill="url(#nebulaB)" className="l-nebula-sway alt" />
-
-            {/* Twinkling Deep-Space Stars */}
-            {stars.map((st, idx) => (
-              <g key={idx}>
-                <circle
-                  cx={st.x}
-                  cy={st.y}
-                  r={st.r}
-                  fill={idx % 3 === 0 ? '#fce7f3' : '#ede9fe'}
-                  className="l-twinkle"
-                  style={{ animationDelay: `${st.d}s`, animationDuration: `${st.dur}s` }}
-                />
-                {st.spark && (
-                  <path
-                    d={`M ${st.x} ${st.y - 6.5} L ${st.x + 1.2} ${st.y - 1.2} L ${st.x + 6.5} ${st.y} L ${st.x + 1.2} ${st.y + 1.2} L ${st.x} ${st.y + 6.5} L ${st.x - 1.2} ${st.y + 1.2} L ${st.x - 6.5} ${st.y} L ${st.x - 1.2} ${st.y - 1.2} Z`}
-                    fill="#f5e1ff"
-                    className="l-twinkle"
-                    style={{ animationDelay: `${st.d}s`, animationDuration: `${st.dur + 0.8}s` }}
-                  />
-                )}
-              </g>
-            ))}
-
-            {/* Graceful Periodic Shooting Stars */}
-            <line x1="760" y1="26" x2="824" y2="-4" stroke="url(#moonHaloG)" strokeWidth="2" strokeLinecap="round" className="l-shooting-star s-one" />
-            <line x1="510" y1="54" x2="564" y2="30" stroke="url(#moonHaloG)" strokeWidth="1.5" strokeLinecap="round" className="l-shooting-star s-two" />
-
-            {/* Signature Luminous Purple Moon in Open Central Sky */}
-            <g>
-              <circle cx="530" cy="96" r="88" fill="url(#moonHaloG)" className="l-halo-pulse" />
-              <circle cx="530" cy="96" r="30" fill="#f7eeff" />
-              <circle cx="521" cy="88" r="5" fill="#d8c0f0" opacity="0.45" />
-              <circle cx="540" cy="105" r="4" fill="#d8c0f0" opacity="0.38" />
-              <circle cx="538" cy="84" r="2.5" fill="#d8c0f0" opacity="0.35" />
-            </g>
-
-            {/* Distant Violet Peaks */}
-            <path d="M0 228 L 130 162 L 260 222 L 420 154 L 580 228 L 740 166 L 880 218 L 1000 182 L 1000 264 L 0 264 Z" fill="#220f48" opacity="0.9" />
-
-            {/* Calm Mirror Lake with Moon Shimmer */}
-            <rect x="0" y="228" width="1000" height="92" fill="url(#lakeG)" />
-            <g className="l-water-shimmer">
-              <ellipse cx="530" cy="240" rx="58" ry="3.2" fill="#e9d5ff" opacity="0.56" />
-              <ellipse cx="530" cy="252" rx="42" ry="2.6" fill="#d8b4fe" opacity="0.42" />
-              <ellipse cx="530" cy="264" rx="28" ry="2" fill="#fbcfe8" opacity="0.3" />
-            </g>
-
-            {/* Foreground Dark Silhouetted Ridge */}
-            <path d="M0 268 Q 220 242 490 272 Q 760 244 1000 266 L 1000 320 L 0 320 Z" fill="#100626" />
-          </svg>
-        )}
-
-        {/* Ambient Floating Depth Layer (Snow for Village, Fireflies/Pollen for Bloom & Galaxy) */}
-        {theme === 'village' && (
-          <div className="snow-layer">
-            {snowflakes.map((fl, i) => (
-              <span
-                key={i}
-                className="snowflake"
-                style={{
-                  left: fl.left,
-                  width: fl.size,
-                  height: fl.size,
-                  opacity: fl.op,
-                  filter: fl.blur ? `blur(${fl.blur}px)` : undefined,
-                  animationDuration: `${fl.dur}s`,
-                  animationDelay: `${fl.delay}s`,
-                  ['--sway' as any]: `${fl.drift}px`,
-                }}
-              />
-            ))}
-          </div>
-        )}
-
-        {(theme === 'bloom' || theme === 'galaxy') && (
-          <div className="motes-layer">
-            {motes.map((m, i) => (
-              <span
-                key={i}
-                className="firefly-mote"
-                style={{
-                  left: m.left,
-                  bottom: m.bottom,
-                  width: m.size,
-                  height: m.size,
-                  animationDuration: `${m.dur}s`,
-                  animationDelay: `${m.delay}s`,
-                }}
-              />
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Foreground Overlay Content */}
-      <div className="landscape-content">
-        <div className="landscape-topbar">
-          <div className="landscape-title-wrap">
-            <h2 className="editorial-greeting">{greeting}</h2>
-            <p className="landscape-subtitle">
-              {fmtJ(t, true)} · <span>روز {fa(pDay)} از ۱۸۰</span> · <b className="bloom-count">{statusText}</b>
-            </p>
-          </div>
-
-          <div className="landscape-badges">
-            <span className="l-badge fire" title="استمرار روزانه">
-              🔥 {fa(s.streak || 1)} روز
-            </span>
-            <span className="l-badge coin" title="امتیاز و سکه">
-              🪙 {fa(s.coins || 0)}
-            </span>
-            <button
-              type="button"
-              className={'l-badge music-badge' + (music.playing ? ' active' : '')}
-              onClick={() => toggleMusic()}
-              title={music.playing ? 'مکث موسیقی' : 'پخش موسیقی'}
-            >
-              {music.playing ? (
-                <span className="playing-eq" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-              ) : (
-                <span style={{ marginLeft: 3 }}>▶</span>
-              )}
-              <span>
-                {curTrack.icon} {curTrack.title}
-              </span>
-            </button>
-            <div className="theme-switcher" role="group" aria-label="انتخاب منظره هدر">
-              <button type="button" className={'t-btn' + (theme === 'bloom' ? ' on' : '')} onClick={() => changeTheme('bloom')} title="باغچهٔ بهاری">
-                🌸
-              </button>
-              <button type="button" className={'t-btn' + (theme === 'village' ? ' on' : '')} onClick={() => changeTheme('village')} title="دهکدهٔ زمستانی و چراغ‌ها">
-                ❄️
-              </button>
-              <button type="button" className={'t-btn' + (theme === 'galaxy' ? ' on' : '')} onClick={() => changeTheme('galaxy')} title="مهتاب بنفش">
-                🌙
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Interactive Living Scene Habits: Flowers in Bloom / Hanging Glass Ornaments in Village & Galaxy */}
-        {theme === 'bloom' ? (
-          <div className="scene-garden" aria-label="باغچه عادت‌های امروز">
-            {displayHabits.map((hab: any, idx: number) => {
-              const isDone = Boolean(hab.log?.[t])
-              const pal = BLOOM_COLORS[idx % BLOOM_COLORS.length]
-              const stemH = 38 + ((idx * 17) % 24)
-              const swayDur = 3.2 + (idx % 4) * 0.55
-              const pop = justToggledId === hab.id
-              return (
-                <button
-                  key={hab.id}
-                  type="button"
-                  className={'flower-btn' + (isDone ? ' bloomed' : ' bud') + (pop ? ' pop' : '')}
-                  onClick={e => toggleHabit(hab.id, e)}
-                  onMouseEnter={() => setHoveredId(hab.id)}
-                  onMouseLeave={() => setHoveredId(null)}
-                  onFocus={() => setHoveredId(hab.id)}
-                  onBlur={() => setHoveredId(null)}
-                  style={{ ['--sway-dur' as any]: `${swayDur}s`, ['--sway-del' as any]: `${-idx * 0.45}s`, ['--glow' as any]: pal.g }}
-                  title={`${shortTitle(hab.title)} — ${isDone ? 'شکوفا شده ✓' : 'برای تیک زدن کلیک کن'}`}
-                  aria-label={`${shortTitle(hab.title)} (${isDone ? 'انجام شد' : 'انجام نشده'})`}
-                >
-                  <svg viewBox="0 0 64 98" className="flower-svg" style={{ height: 58 + stemH * 0.52 }}>
-                    {/* Curving Stem & Leaves */}
-                    <path
-                      d={`M 32 96 Q ${idx % 2 === 0 ? 27 : 37} ${96 - stemH * 0.5} 32 ${96 - stemH}`}
-                      fill="none"
-                      stroke={isDone ? '#48a87e' : '#3a7c66'}
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d={`M 31 ${96 - stemH * 0.36} Q 18 ${96 - stemH * 0.46} 14 ${96 - stemH * 0.54} Q 25 ${96 - stemH * 0.5} 31 ${96 - stemH * 0.38} Z`}
-                      fill="#4fb384"
-                      opacity="0.92"
-                    />
-                    <path
-                      d={`M 33 ${96 - stemH * 0.25} Q 46 ${96 - stemH * 0.36} 50 ${96 - stemH * 0.42} Q 40 ${96 - stemH * 0.4} 33 ${96 - stemH * 0.27} Z`}
-                      fill="#3fa176"
-                      opacity="0.9"
-                    />
-
-                    {/* Head: Closed Bud vs Luminous Bloomed Flower */}
-                    {isDone ? (
-                      <g transform={`translate(32, ${96 - stemH})`} className="flower-head-bloom">
-                        <circle r="22" fill={pal.g} opacity="0.5" className="l-halo-pulse" />
-                        {[0, 72, 144, 216, 288].map(ang => (
-                          <ellipse
-                            key={ang}
-                            cx="0"
-                            cy="-10"
-                            rx="7.5"
-                            ry="11"
-                            fill={pal.p}
-                            stroke={pal.p2}
-                            strokeWidth="0.6"
-                            transform={`rotate(${ang})`}
-                          />
-                        ))}
-                        <circle r="6" fill={pal.c} />
-                        <circle r="2.6" fill="#fff" opacity="0.7" cx="-1.5" cy="-1.5" />
-                      </g>
-                    ) : (
-                      <g transform={`translate(32, ${96 - stemH})`} className="flower-head-bud">
-                        <path d="M 0 -13 C 8 -8 8 4 0 6 C -8 4 -8 -8 0 -13 Z" fill={pal.p} opacity="0.55" />
-                        <path d="M -5 5 Q 0 -3 5 5 Q 0 9 -5 5 Z" fill="#469e74" />
-                      </g>
-                    )}
-                  </svg>
-                  <span className="scene-label ell">{shortTitle(hab.title)}</span>
-                </button>
-              )
-            })}
-          </div>
-        ) : (
-          <div className="scene-catenary" aria-label="ریسه عادت‌های امروز">
-            {/* Draped Curved SVG String + Fairy Mini-Lights */}
-            <svg viewBox="0 0 1000 108" preserveAspectRatio="none" className="catenary-wire-svg" aria-hidden="true">
-              <path
-                d="M 0 16 Q 500 104 1000 16"
-                fill="none"
-                stroke={theme === 'village' ? 'rgba(255,244,210,.58)' : 'rgba(233,213,255,.52)'}
-                strokeWidth="2"
-              />
-              {Array.from({ length: 19 }, (_, i) => {
-                const u = (i + 0.5) / 19
-                const x = u * 1000
-                const y = catenaryY(u, 16, 44)
-                return (
-                  <g key={i}>
-                    <circle
-                      cx={x}
-                      cy={y + 1.5}
-                      r={allDone ? 5.5 : 4}
-                      fill={theme === 'village' ? '#fde68a' : '#e9d5ff'}
-                      opacity={allDone ? 0.55 : 0.3}
-                      className="l-twinkle"
-                      style={{ animationDelay: `${i * 0.18}s`, animationDuration: '2.4s' }}
-                    />
-                    <circle cx={x} cy={y + 1.5} r="2" fill={theme === 'village' ? '#fff7d6' : '#f5e8ff'} />
-                  </g>
-                )
-              })}
-            </svg>
-
-            {/* Swinging Illustrated Hanging Ornaments / Celestial Charms */}
-            <div className="catenary-ornaments">
-              {displayHabits.map((hab: any, idx: number) => {
-                const isDone = Boolean(hab.log?.[t])
-                // Spread symmetrically from 0.11 to 0.89 along the curve (note RTL visually reverses flex, so compute left%)
-                const u = count === 1 ? 0.5 : 0.11 + (idx / (count - 1)) * 0.78
-                const dropY = catenaryY(u, 16, 44)
-                const wireLen = 14 + (idx % 3) * 9
-                const pal = theme === 'village' ? ORNAMENT_COLORS[idx % ORNAMENT_COLORS.length] : GALAXY_COLORS[idx % GALAXY_COLORS.length]
-                const pop = justToggledId === hab.id
-                return (
-                  <button
-                    key={hab.id}
-                    type="button"
-                    className={'ornament-btn' + (isDone ? ' lit' : '') + (pop ? ' swing-kick' : '')}
-                    style={{
-                      left: `${u * 100}%`,
-                      top: `${dropY}px`,
-                      ['--sway-dur' as any]: `${3.4 + (idx % 4) * 0.5}s`,
-                      ['--sway-del' as any]: `${-idx * 0.6}s`,
-                      ['--glow' as any]: pal.g,
-                    }}
-                    onClick={e => toggleHabit(hab.id, e)}
-                    onMouseEnter={() => setHoveredId(hab.id)}
-                    onMouseLeave={() => setHoveredId(null)}
-                    onFocus={() => setHoveredId(hab.id)}
-                    onBlur={() => setHoveredId(null)}
-                    title={`${shortTitle(hab.title)} — ${isDone ? 'روشن شد ✓' : 'برای روشن کردن کلیک کن'}`}
-                    aria-label={`${shortTitle(hab.title)} (${isDone ? 'روشن' : 'خاموش'})`}
-                  >
-                    <span className="orn-thread" style={{ height: wireLen }} />
-                    <svg viewBox="0 0 44 48" className="orn-svg">
-                      <defs>
-                        <radialGradient id={`og-${theme}-${idx}`} cx="35%" cy="30%" r="70%">
-                          <stop offset="0%" stopColor={isDone ? '#fffbe6' : 'rgba(255,255,255,.45)'} />
-                          <stop offset="48%" stopColor={isDone ? pal.a : 'rgba(180,198,235,.28)'} />
-                          <stop offset="100%" stopColor={isDone ? pal.b : 'rgba(40,54,94,.52)'} />
-                        </radialGradient>
-                      </defs>
-                      {/* Hanging halo when lit */}
-                      {isDone && <circle cx="22" cy="27" r="20" fill={pal.g} opacity="0.52" className="l-halo-pulse" />}
-                      {/* Cap */}
-                      <rect x="17" y="4" width="10" height="5" rx="1.5" fill={isDone ? '#ffd978' : '#94a3b8'} />
-
-                      {pal.shape === 'round' && (
-                        <>
-                          <circle
-                            cx="22"
-                            cy="26"
-                            r="15"
-                            fill={`url(#og-${theme}-${idx})`}
-                            stroke={isDone ? 'rgba(255,255,255,.78)' : 'rgba(255,255,255,.28)'}
-                            strokeWidth="1.2"
-                          />
-                          <ellipse cx="16.5" cy="19.5" rx="3.8" ry="5.5" fill="#fff" opacity={isDone ? 0.52 : 0.25} transform="rotate(-28 16.5 19.5)" />
-                        </>
-                      )}
-                      {pal.shape === 'drop' && (
-                        <>
-                          <path
-                            d="M 22 9 C 35 16 36 32 22 44 C 8 32 9 16 22 9 Z"
-                            fill={`url(#og-${theme}-${idx})`}
-                            stroke={isDone ? 'rgba(255,255,255,.78)' : 'rgba(255,255,255,.28)'}
-                            strokeWidth="1.2"
-                          />
-                          <ellipse cx="17" cy="22" rx="3" ry="5" fill="#fff" opacity={isDone ? 0.48 : 0.22} transform="rotate(-20 17 22)" />
-                        </>
-                      )}
-                      {pal.shape === 'lantern' && (
-                        <>
-                          <path
-                            d="M 12 14 L 32 14 L 35 28 L 22 42 L 9 28 Z"
-                            fill={`url(#og-${theme}-${idx})`}
-                            stroke={isDone ? 'rgba(255,255,255,.78)' : 'rgba(255,255,255,.28)'}
-                            strokeWidth="1.2"
-                          />
-                          <rect x="16" y="20" width="12" height="10" rx="2" fill={isDone ? '#fffbe6' : 'rgba(255,255,255,.12)'} opacity="0.72" />
-                        </>
-                      )}
-                      {pal.shape === 'star' && (
-                        <path
-                          d="M 22 8 L 26 20 L 39 21 L 29 29 L 32 42 L 22 35 L 12 42 L 15 29 L 5 21 L 18 20 Z"
-                          fill={`url(#og-${theme}-${idx})`}
-                          stroke={isDone ? '#fffbe6' : 'rgba(255,255,255,.32)'}
-                          strokeWidth="1.2"
-                        />
-                      )}
-                      {pal.shape === 'moon' && (
-                        <path
-                          d="M 26 11 A 14 14 0 1 0 26 41 A 11 11 0 1 1 26 11 Z"
-                          fill={`url(#og-${theme}-${idx})`}
-                          stroke={isDone ? '#fffbe6' : 'rgba(255,255,255,.32)'}
-                          strokeWidth="1.2"
-                        />
-                      )}
-                      {pal.shape === 'planet' && (
-                        <>
-                          <circle cx="22" cy="26" r="10.5" fill={`url(#og-${theme}-${idx})`} stroke={isDone ? '#fffbe6' : 'rgba(255,255,255,.3)'} strokeWidth="1.1" />
-                          <ellipse cx="22" cy="26" rx="18" ry="5" fill="none" stroke={isDone ? '#e9d5ff' : 'rgba(255,255,255,.32)'} strokeWidth="2" transform="rotate(-18 22 26)" />
-                        </>
-                      )}
-                    </svg>
-                    <span className="scene-label ell orn-lbl">{shortTitle(hab.title)}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-        )}
-
-        {/* Quiet Floating Hover Caption inside bottom edge */}
-        {hoveredHabit && (
-          <div className="scene-hover-caption" role="status">
-            <span>{shortTitle(hoveredHabit.title)}</span>
-            <span aria-hidden="true">·</span>
-            <b className={hoveredHabit.log?.[t] ? 'gold' : ''}>
-              {hoveredHabit.log?.[t] ? 'انجام شد ✓' : 'برای تیک زدن کلیک کن'}
-            </b>
-          </div>
-        )}
-      </div>
-    </div>
+    <svg viewBox="0 0 28 28" className="habit-mini-charm" aria-hidden="true">
+      <path d="M14 26 L14 14" stroke={lit ? '#4ade80' : '#475569'} strokeWidth="2" strokeLinecap="round" />
+      <g transform="translate(14,12)">
+        {[0, 72, 144, 216, 288].map(a => (
+          <ellipse key={a} cx="0" cy="-4.5" rx="3" ry="4.8" fill={lit ? color : 'rgba(255,255,255,0.28)'} transform={`rotate(${a})`} />
+        ))}
+        <circle r="2.6" fill={lit ? '#fde047' : '#cbd5e1'} />
+      </g>
+    </svg>
   )
 }
 
+/* ========================================================
+   Water Glass Widget (With Pouring Carafe & Bobbing Ice)
+   ======================================================== */
 export function WaterGlassWidget() {
   const [s, up] = useLunar()
   const [pouring, setPouring] = useState(false)
@@ -929,8 +126,9 @@ export function WaterGlassWidget() {
       setPouring(true)
       sfx.pour()
       window.setTimeout(() => setPouring(false), 950)
-      floatEmoji(e.clientX || 100, e.clientY || 100, '💧', 4)
-      gain(1)
+      floatEmoji(e.clientX || 100, e.clientY || 100, '💧', 3)
+      gain(2)
+      emitToast('+۲ XP برای نوشیدن آب', `${fa(glasses + 1)} از ${fa(maxGlasses)} لیوان امروز`, 'xp')
     }
   }
 
@@ -938,16 +136,23 @@ export function WaterGlassWidget() {
     <div className="water-glass-card glass">
       <div className="row between" style={{ marginBottom: 8 }}>
         <div>
-          <b className="card-kicker">نوشیدن آب (Drink Water)</b>
-          <small style={{ display: 'block' }}>
-            {fa(glasses)} از {fa(maxGlasses)} لیوان ({fa(glasses * 250)} میلی‌لیتر)
+          <b className="card-kicker">نوشیدن آب</b>
+          <small className="num" style={{ display: 'block' }}>
+            {fa(glasses)} از {fa(maxGlasses)} لیوان ({fa(glasses * 250)} ml)
           </small>
         </div>
         <span className="water-pct num">{fa(pct)}٪</span>
       </div>
 
-      <div className={'water-visual-wrap' + (pouring ? ' is-pouring' : '')}>
-        {/* Animated Pouring Glass Carafe from Video 1 */}
+      <div
+        className={'water-visual-wrap clickable-bottle' + (pouring ? ' is-pouring' : '')}
+        role="button"
+        tabIndex={0}
+        onClick={e => addWater(1, e)}
+        onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && addWater(1, e)}
+        title="روی لیوان بزن (+۱ لیوان)"
+        aria-label="نوشیدن یک لیوان آب"
+      >
         <svg viewBox="0 0 64 56" className="water-carafe" aria-hidden="true">
           <path d="M 16 14 L 40 12 L 48 44 Q 44 50 28 50 Q 14 50 12 44 Z" fill="rgba(224,242,254,.38)" stroke="rgba(255,255,255,.78)" strokeWidth="2" />
           <path d="M 40 12 Q 48 10 52 16" fill="none" stroke="rgba(255,255,255,.78)" strokeWidth="2" strokeLinecap="round" />
@@ -966,14 +171,16 @@ export function WaterGlassWidget() {
             <div className="bubble b3" />
           </div>
         </div>
+        <span className="tap-bottle-hint">روی لیوان بزن (+۱)</span>
       </div>
 
       <div className="water-actions">
-        <button type="button" className="btn sm aibtn" onClick={e => addWater(1, e)}>
-          💧 +۱ لیوان (۲۵۰ml)
+        <button type="button" className="btn sm aibtn grow" onClick={e => addWater(1, e)}>
+          <Droplets size={14} />
+          <span>نوشیدن یک لیوان (+۱)</span>
         </button>
-        <button type="button" className="btn sm ghost" onClick={e => addWater(-1, e)} disabled={glasses <= 0}>
-          −۱
+        <button type="button" className="btn sm ghost" onClick={e => addWater(-1, e)} disabled={glasses <= 0} aria-label="کم کردن یک لیوان">
+          برگشت
         </button>
         <button
           type="button"
@@ -984,14 +191,18 @@ export function WaterGlassWidget() {
             })
           }
           title="بازنشانی آب امروز"
+          aria-label="بازنشانی"
         >
-          بازنشانی
+          <RotateCcw size={13} />
         </button>
       </div>
     </div>
   )
 }
 
+/* ========================================================
+   Sleep Arc Slider Widget (Night Sky + Moon Knob + Capsules)
+   ======================================================== */
 export function SleepArcWidget() {
   const [s, up] = useLunar()
   const t = todayIso()
@@ -1039,8 +250,8 @@ export function SleepArcWidget() {
   return (
     <div className="sleep-arc-card glass">
       <div className="row between" style={{ marginBottom: 4 }}>
-        <b className="card-kicker">خواب شبانه (Sleep Tracker)</b>
-        <small className="num gold">{hours >= 7 && hours <= 9 ? 'خواب ایده‌آل · Well rested' : 'نیازمند استراحت'}</small>
+        <b className="card-kicker">خواب شبانه</b>
+        <small className="num gold">{hours >= 7 && hours <= 9 ? 'خواب کافی و آرام' : 'نیازمند استراحت بیشتر'}</small>
       </div>
 
       <div className="sleep-arc-stage">
@@ -1054,7 +265,7 @@ export function SleepArcWidget() {
             <linearGradient id="arcGrad" x1="0" y1="0" x2="1" y2="0">
               <stop offset="0%" stopColor="#818cf8" />
               <stop offset="50%" stopColor="#c084fc" />
-              <stop offset="100%" stopColor="#f472b6" />
+              <stop offset="100%" stopColor="#fda4af" />
             </linearGradient>
             <radialGradient id="sleepMoonGlow" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#fff9cc" stopOpacity="0.95" />
@@ -1063,7 +274,6 @@ export function SleepArcWidget() {
             </radialGradient>
           </defs>
 
-          {/* Subtle Twinkling Stars inside Sleep Arc Card */}
           {[
             [26, 28, 1.3, 0],
             [52, 16, 1, 0.8],
@@ -1075,9 +285,9 @@ export function SleepArcWidget() {
             <circle key={i} cx={sx} cy={sy} r={sr} fill="#fef3c7" className="l-twinkle" style={{ animationDelay: `${sd}s`, animationDuration: '3.2s' }} />
           ))}
 
-          {/* Background Track */}
+          {/* Dotted outer guide ticks */}
           <path d="M 38 90 A 72 72 0 0 1 182 90" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="12" strokeLinecap="round" />
-          {/* Active Fill Track */}
+          <path d="M 52 90 A 58 58 0 0 1 168 90" fill="none" stroke="rgba(255,255,255,0.18)" strokeWidth="1.5" strokeDasharray="2 7" strokeLinecap="round" />
           <path
             d="M 38 90 A 72 72 0 0 1 182 90"
             fill="none"
@@ -1088,19 +298,16 @@ export function SleepArcWidget() {
             strokeDashoffset={226 - 226 * arcPct}
             style={{ transition: 'stroke-dashoffset .45s cubic-bezier(.22,1,.36,1)' }}
           />
-          {/* Moon Knob with Ambient Halo */}
           <g transform={`translate(${cx}, ${cy})`} style={{ cursor: 'pointer', transition: 'transform .35s cubic-bezier(.22,1,.36,1)' }}>
             <circle r="24" fill="url(#sleepMoonGlow)" className="l-halo-pulse" />
-            <circle r="13.5" fill="#fff7cc" />
-            <text x="0" y="4.5" textAnchor="middle" fontSize="12">
-              🌙
-            </text>
+            <circle r="13.5" fill="#fffdf0" stroke="#e9d5ff" strokeWidth="1.4" />
+            <path d="M 2.5 -5.5 A 6.5 6.5 0 1 0 2.5 5.5 A 5 5 0 1 1 2.5 -5.5 Z" fill="#6366f1" />
           </g>
         </svg>
 
         <div className="sleep-readout">
           <span className="big-sleep-num num">{fa(hours)}h</span>
-          <small>تنظیم با لغزنده یا دکمه</small>
+          <small>ماه را روی قوس بکش</small>
         </div>
       </div>
 
@@ -1132,6 +339,9 @@ export function SleepArcWidget() {
   )
 }
 
+/* ========================================================
+   Life Balance Tri-Rings Widget
+   ======================================================== */
 export function LifeBalanceWidget({ onOpenArea }: { onOpenArea?: (areaId: string) => void }) {
   const [s] = useLunar()
   const t = todayIso()
@@ -1159,40 +369,28 @@ export function LifeBalanceWidget({ onOpenArea }: { onOpenArea?: (areaId: string
   return (
     <div className="life-balance-card glass">
       <div className="row between" style={{ marginBottom: 6 }}>
-        <b className="card-kicker">تعادل زندگی (Life Balance)</b>
+        <b className="card-kicker">تعادل زندگی</b>
         <small className="num gold">کل: {fa(overall)}٪</small>
       </div>
 
       <div className="balance-content-row">
         <div className="tri-rings-stage">
           <svg viewBox="0 0 140 140" className="tri-rings-svg">
-            <defs>
-              <filter id="glowGreen" x="-20%" y="-20%" width="140%" height="140%">
-                <feDropShadow dx="0" dy="0" stdDeviation="2.5" floodColor="#34d399" floodOpacity="0.6" />
-              </filter>
-              <filter id="glowPurple" x="-20%" y="-20%" width="140%" height="140%">
-                <feDropShadow dx="0" dy="0" stdDeviation="2.5" floodColor="#c084fc" floodOpacity="0.6" />
-              </filter>
-              <filter id="glowBlue" x="-20%" y="-20%" width="140%" height="140%">
-                <feDropShadow dx="0" dy="0" stdDeviation="2.5" floodColor="#60a5fa" floodOpacity="0.6" />
-              </filter>
-            </defs>
-            <circle cx="70" cy="70" r="56" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8" />
-            <circle cx="70" cy="70" r="42" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8" />
-            <circle cx="70" cy="70" r="28" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8" />
+            <circle cx="70" cy="70" r="56" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8.5" />
+            <circle cx="70" cy="70" r="42" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8.5" />
+            <circle cx="70" cy="70" r="28" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8.5" />
 
             <circle
               cx="70"
               cy="70"
               r="56"
               fill="none"
-              stroke="#34d399"
-              strokeWidth="8"
+              stroke="#fb923c"
+              strokeWidth="8.5"
               strokeLinecap="round"
               strokeDasharray={cBody}
               strokeDashoffset={cBody - (cBody * bodyPct) / 100}
               transform="rotate(-90 70 70)"
-              filter="url(#glowGreen)"
               style={{ transition: 'stroke-dashoffset .75s cubic-bezier(.22,1,.36,1)' }}
             />
             <circle
@@ -1200,13 +398,12 @@ export function LifeBalanceWidget({ onOpenArea }: { onOpenArea?: (areaId: string
               cy="70"
               r="42"
               fill="none"
-              stroke="#c084fc"
-              strokeWidth="8"
+              stroke="#a78bfa"
+              strokeWidth="8.5"
               strokeLinecap="round"
               strokeDasharray={cMind}
               strokeDashoffset={cMind - (cMind * mindPct) / 100}
               transform="rotate(-90 70 70)"
-              filter="url(#glowPurple)"
               style={{ transition: 'stroke-dashoffset .75s cubic-bezier(.22,1,.36,1) .08s' }}
             />
             <circle
@@ -1214,13 +411,12 @@ export function LifeBalanceWidget({ onOpenArea }: { onOpenArea?: (areaId: string
               cy="70"
               r="28"
               fill="none"
-              stroke="#60a5fa"
-              strokeWidth="8"
+              stroke="#facc15"
+              strokeWidth="8.5"
               strokeLinecap="round"
               strokeDasharray={cLife}
               strokeDashoffset={cLife - (cLife * lifePct) / 100}
               transform="rotate(-90 70 70)"
-              filter="url(#glowBlue)"
               style={{ transition: 'stroke-dashoffset .75s cubic-bezier(.22,1,.36,1) .16s' }}
             />
           </svg>
@@ -1231,27 +427,30 @@ export function LifeBalanceWidget({ onOpenArea }: { onOpenArea?: (areaId: string
         </div>
 
         <div className="balance-legend">
-          <div className="legend-row" onClick={() => onOpenArea?.('health')}>
-            <span className="dot dot-body" />
-            <span className="grow">بدن و تندرستی (Body)</span>
+          <button type="button" className="legend-row" onClick={() => onOpenArea?.('body')}>
+            <span className="dot" style={{ background: '#fb923c' }} />
+            <span className="grow">بدن و تندرستی</span>
             <b className="num">{fa(bodyPct)}٪</b>
-          </div>
-          <div className="legend-row" onClick={() => onOpenArea?.('wellness')}>
-            <span className="dot dot-mind" />
-            <span className="grow">ذهن و روان (Mind)</span>
+          </button>
+          <button type="button" className="legend-row" onClick={() => onOpenArea?.('mind')}>
+            <span className="dot" style={{ background: '#a78bfa' }} />
+            <span className="grow">ذهن و آرامش</span>
             <b className="num">{fa(mindPct)}٪</b>
-          </div>
-          <div className="legend-row" onClick={() => onOpenArea?.('tasks')}>
-            <span className="dot dot-life" />
-            <span className="grow">کار و اهداف (Life)</span>
+          </button>
+          <button type="button" className="legend-row" onClick={() => onOpenArea?.('life')}>
+            <span className="dot" style={{ background: '#facc15' }} />
+            <span className="grow">کار و اهداف</span>
             <b className="num">{fa(lifePct)}٪</b>
-          </div>
+          </button>
         </div>
       </div>
     </div>
   )
 }
 
+/* ========================================================
+   The Year Board (Clean Lucide Icons + Goal Status)
+   ======================================================== */
 export function YearBoardWidget({ onOpenSection }: { onOpenSection?: (sectionId: string) => void }) {
   const [s] = useLunar()
   const [selectedYear, setSelectedYear] = useState('2028')
@@ -1265,66 +464,60 @@ export function YearBoardWidget({ onOpenSection }: { onOpenSection?: (sectionId:
       id: 'phd',
       sec: 'migration',
       title: 'دکتری فول‌فاند علوم زیست‌پزشکی',
-      cat: 'مهاجرت و PhD 2028',
-      icon: '✈️',
+      note: 'اروپا / سوئیس / کانادا — سلول بنیادی و پوست',
+      Icon: Plane,
       color: '#b894ff',
       progress: 40,
-      note: 'اروپا / سوئیس / کانادا — سلول بنیادی و پوست',
       status: 'current' as GoalStatus,
     },
     {
       id: 'thesis',
       sec: 'research',
       title: 'استخراج مقاله از پایان‌نامه سرطان پوست',
-      cat: 'پژوهش علمی',
-      icon: '🔬',
+      note: 'پالایش داده‌های SPSS و پیش‌نویس انگلیسی',
+      Icon: Microscope,
       color: '#a5b4fc',
       progress: 60,
-      note: 'پالایش داده‌های SPSS و پیش‌نویس انگلیسی',
       status: 'current' as GoalStatus,
     },
     {
       id: 'aesthetic',
       sec: 'aesthetic',
       title: 'کتابخانه آموزش تزریق زیبایی',
-      cat: 'پزشکی زیبایی',
-      icon: '💉',
+      note: 'تسلط بر آناتومی عروقی و پروتکل‌های عوارض',
+      Icon: Syringe,
       color: '#ff9ad5',
       progress: 50,
-      note: 'تسلط بر آناتومی عروقی و پروتکل‌های عوارض',
       status: 'current' as GoalStatus,
     },
     {
       id: 'medai',
       sec: 'tech',
       title: 'هوش مصنوعی پزشکی و پایتون',
-      cat: 'کد و AI',
-      icon: '💻',
+      note: 'یادگیری ماشین روی GTX 1050 و ابزارهای باز',
+      Icon: Laptop,
       color: '#8dffb8',
       progress: 25,
-      note: 'یادگیری ماشین روی GTX 1050 و ابزارهای باز',
       status: 'current' as GoalStatus,
     },
     {
       id: 'lang',
       sec: 'languages',
       title: 'آیلتس آکادمیک / OET و اسپانیایی',
-      cat: 'زبان‌ها',
-      icon: '🗣️',
+      note: 'IELTS 7.5 + مکالمه روزمره اسپانیایی',
+      Icon: Languages,
       color: '#ffd978',
       progress: 45,
-      note: 'IELTS 7.5 + مکالمه روزمره اسپانیایی',
       status: 'current' as GoalStatus,
     },
     {
       id: 'fitness',
       sec: 'health',
       title: 'مسیر تندرستی ۸۰ ← ۶۶ کیلوگرم',
-      cat: 'سلامت و ورزش',
-      icon: '🧘‍♀️',
+      note: 'ناهار خانگی ۹ صبح و تمرین ملایم مستمر',
+      Icon: HeartPulse,
       color: '#6ee7b7',
       progress: 35,
-      note: 'ناهار خانگی ۹ صبح و تمرین ملایم مستمر',
       status: 'current' as GoalStatus,
     },
   ]
@@ -1333,8 +526,8 @@ export function YearBoardWidget({ onOpenSection }: { onOpenSection?: (sectionId:
     <div className="year-board-card glass">
       <div className="year-board-header">
         <div>
-          <span className="year-kicker">چشم‌انداز بزرگ رویا (The Year Board)</span>
-          <h2 className="big-year-heading">{selectedYear}</h2>
+          <span className="year-kicker">چشم‌انداز بزرگ رویا</span>
+          <h2 className="big-year-heading num">{selectedYear}</h2>
           <p className="year-subtext">
             {fa(activeCount)} هدف فعال · {fa(completedCount)} هدف محقق‌شده · یک قدم کوچک در هر روز
           </p>
@@ -1345,7 +538,7 @@ export function YearBoardWidget({ onOpenSection }: { onOpenSection?: (sectionId:
             <button
               key={y}
               type="button"
-              className={'y-tab' + (selectedYear === y ? ' on' : '')}
+              className={'y-tab num' + (selectedYear === y ? ' on' : '')}
               onClick={() => {
                 setSelectedYear(y)
                 sfx.tap()
@@ -1358,18 +551,20 @@ export function YearBoardWidget({ onOpenSection }: { onOpenSection?: (sectionId:
       </div>
 
       <div className="year-pillars-grid">
-        {yearPillars.map(p => (
-          <div key={p.id} className="pillar-card" style={{ ['--pc' as any]: p.color }} onClick={() => onOpenSection?.(p.sec)}>
-            <div className="row between" style={{ marginBottom: 4 }}>
-              <span className="pillar-ic">{p.icon}</span>
-              <StatusTag status={p.status} />
+        {yearPillars.map(({ id, sec, title, note, Icon, color, progress, status }) => (
+          <button key={id} type="button" className="pillar-card" style={{ ['--pc' as any]: color }} onClick={() => onOpenSection?.(sec)}>
+            <div className="row between" style={{ marginBottom: 6 }}>
+              <span className="pillar-icon-badge" style={{ color, background: `${color}1f` }}>
+                <Icon size={17} />
+              </span>
+              <StatusTag status={status} />
             </div>
-            <b className="pillar-title">{p.title}</b>
-            <small className="pillar-note">{p.note}</small>
+            <b className="pillar-title">{title}</b>
+            <small className="pillar-note">{note}</small>
             <div className="meter thin" style={{ marginTop: 8 }}>
-              <i style={{ width: `${p.progress}%`, background: p.color }} />
+              <i style={{ width: `${progress}%`, background: color }} />
             </div>
-          </div>
+          </button>
         ))}
       </div>
     </div>
@@ -1377,35 +572,82 @@ export function YearBoardWidget({ onOpenSection }: { onOpenSection?: (sectionId:
 }
 
 /* ========================================================
-   1. Aesthetic Habits Grid (Matches Video 00:03 - 00:05)
+   Aesthetic Habits Board (Scene Bead-Chain + Lucide + Mini Charm)
    ======================================================== */
+const HABIT_SPECS = [
+  { id: 1, title: 'نوشیدن آب', metric: '۸ لیوان', Icon: Droplets, xp: 15, streak: 28, bg: 'rgba(56,189,248,0.12)', border: 'rgba(56,189,248,0.28)', glow: '#38bdf8' },
+  { id: 2, title: 'ورزش و تحرک', metric: '۴۵ دقیقه', Icon: Dumbbell, xp: 25, streak: 14, bg: 'rgba(244,63,94,0.12)', border: 'rgba(244,63,94,0.28)', glow: '#f43f5e' },
+  { id: 3, title: 'خواب باکیفیت', metric: '۸ ساعت', Icon: MoonStar, xp: 20, streak: 9, bg: 'rgba(168,85,247,0.12)', border: 'rgba(168,85,247,0.28)', glow: '#a855f7' },
+  { id: 4, title: 'مدیتیشن و تنفس', metric: '۱۲ دقیقه', Icon: Flower2, xp: 15, streak: 17, bg: 'rgba(34,197,94,0.12)', border: 'rgba(34,197,94,0.28)', glow: '#22c55e' },
+  { id: 5, title: 'مطالعه کتاب', metric: '۲۰ صفحه', Icon: BookOpen, xp: 20, streak: 10, bg: 'rgba(249,115,22,0.12)', border: 'rgba(249,115,22,0.28)', glow: '#f97316' },
+  { id: 6, title: 'کار عمیق و پژوهش', metric: '۹۰ دقیقه', Icon: Laptop, xp: 30, streak: 16, bg: 'rgba(99,102,241,0.12)', border: 'rgba(99,102,241,0.28)', glow: '#6366f1' },
+  { id: 7, title: 'روتین پوستی صبح', metric: 'ضدآفتاب و سرم', Icon: SunMedium, xp: 10, streak: 47, bg: 'rgba(236,72,153,0.12)', border: 'rgba(236,72,153,0.28)', glow: '#ec4899' },
+  { id: 8, title: 'روتین پوستی شب', metric: 'ترمیم و مرطوب‌کننده', Icon: Sparkles, xp: 10, streak: 19, bg: 'rgba(147,51,234,0.12)', border: 'rgba(147,51,234,0.28)', glow: '#9333ea' },
+  { id: 9, title: 'روز بدون هزینه اضافه', metric: 'پس‌انداز هدفمند', Icon: PiggyBank, xp: 15, streak: 6, bg: 'rgba(16,185,129,0.12)', border: 'rgba(16,185,129,0.28)', glow: '#10b981' },
+  { id: 10, title: 'تماس با خانواده', metric: 'کیفیت رابطه', Icon: PhoneCall, xp: 15, streak: 12, bg: 'rgba(244,114,182,0.12)', border: 'rgba(244,114,182,0.28)', glow: '#f472b6' },
+]
+
 export function AestheticHabitsGrid({ onOpenHabits }: { onOpenHabits?: () => void }) {
   const [s, up] = useLunar()
   const t = todayIso()
-
-  const habitTemplates = [
-    { id: 1, key: 'water', title: 'نوشیدن آب', en: 'Drink water', metric: `${fa(s.water[t] || 0)}/۸ لیوان`, ic: '💧', xp: 15, bg: 'rgba(56,189,248,0.12)', border: 'rgba(56,189,248,0.3)', glow: '#38bdf8' },
-    { id: 2, key: 'workout', title: 'ورزش و تحرک', en: 'Gym / workout', metric: '۴۵ دقیقه', ic: '🏋️‍♀️', xp: 25, bg: 'rgba(244,63,94,0.12)', border: 'rgba(244,63,94,0.3)', glow: '#f43f5e' },
-    { id: 3, key: 'sleep', title: 'خواب باکیفیت', en: 'Sleep', metric: `${fa(s.health[t]?.sleep || 8)} ساعت`, ic: '😴', xp: 20, bg: 'rgba(168,85,247,0.12)', border: 'rgba(168,85,247,0.3)', glow: '#a855f7' },
-    { id: 4, key: 'meditation', title: 'مدیتیشن و تنفس', en: 'Meditation', metric: '۱۲ دقیقه', ic: '🧘', xp: 15, bg: 'rgba(34,197,94,0.12)', border: 'rgba(34,197,94,0.3)', glow: '#22c55e' },
-    { id: 5, key: 'read', title: 'مطالعه کتاب', en: 'Read', metric: '۸/۲۰ صفحه', ic: '📖', xp: 20, bg: 'rgba(249,115,22,0.12)', border: 'rgba(249,115,22,0.3)', glow: '#f97316' },
-    { id: 6, key: 'deepwork', title: 'کار عمیق و پژوهش', en: 'Deep work', metric: '۱h ۲۰m', ic: '💻', xp: 30, bg: 'rgba(99,102,241,0.12)', border: 'rgba(99,102,241,0.3)', glow: '#6366f1' },
-    { id: 7, key: 'skincare_am', title: 'روتین پوستی صبح', en: 'Skincare AM', metric: 'ضدآفتاب و سرم', ic: '🧴', xp: 10, bg: 'rgba(236,72,153,0.12)', border: 'rgba(236,72,153,0.3)', glow: '#ec4899' },
-    { id: 8, key: 'skincare_pm', title: 'روتین پوستی شب', en: 'Skincare PM', metric: 'مرطوب‌کننده و خواب', ic: '🌙', xp: 10, bg: 'rgba(147,51,234,0.12)', border: 'rgba(147,51,234,0.3)', glow: '#9333ea' },
-    { id: 9, key: 'nospend', title: 'روز بدون هزینه اضافه', en: 'No-spend day', metric: 'پس‌انداز هدفمند', ic: '💸', xp: 15, bg: 'rgba(16,185,129,0.12)', border: 'rgba(16,185,129,0.3)', glow: '#10b981' },
-    { id: 10, key: 'family', title: 'تماس با خانواده', en: 'Call family', metric: 'کیفیت رابطه', ic: '📞', xp: 15, bg: 'rgba(244,114,182,0.12)', border: 'rgba(244,114,182,0.3)', glow: '#f472b6' },
-  ]
+  const sceneTheme: BannerSceneId = (s.settings?.landscapeTheme as BannerSceneId) || 'bloom'
+  const [adding, setAdding] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
 
   const habits = s.habits || []
-  const doneCount = habits.filter((h: any) => h.log?.[t]).length
+  const mergedCards = useMemo(() => {
+    const claimedIds = new Set<any>()
+    const findMatch = (sp: (typeof HABIT_SPECS)[number]) => {
+      const byExactId = habits.find((h: any) => !claimedIds.has(h.id) && h.id === sp.id)
+      if (byExactId) return byExactId
+      const words = sp.title.split(' ').filter(w => w.length > 2)
+      const byBestWords = habits.find((h: any) => {
+        if (claimedIds.has(h.id) || !h.title) return false
+        if (sp.id === 7) return h.title.includes('صبح') || h.title.includes('ضدآفتاب')
+        if (sp.id === 8) return h.title.includes('شب') || h.title.includes('ترمیم')
+        return words.some(w => h.title.includes(w))
+      })
+      return byBestWords
+    }
+
+    const base = HABIT_SPECS.map((sp, i) => {
+      const matched = findMatch(sp)
+      if (matched) claimedIds.add(matched.id)
+      return {
+        ...sp,
+        id: matched?.id ?? sp.id,
+        title: matched?.title || sp.title,
+        done: Boolean(matched?.log?.[t]),
+        metric: sp.id === 1 ? `${fa(s.water?.[t] || 0)}/۸ لیوان` : sp.id === 3 ? `${fa(s.health?.[t]?.sleep || 8)} ساعت` : sp.metric,
+        idx: i,
+      }
+    })
+    const extra = habits
+      .filter((h: any) => !claimedIds.has(h.id))
+      .map((h: any, i: number) => ({
+        id: h.id,
+        title: h.title,
+        metric: 'عادت شخصی',
+        Icon: Sparkles,
+        xp: 15,
+        streak: Object.keys(h.log || {}).length || 1,
+        bg: 'rgba(167,139,250,0.12)',
+        border: 'rgba(167,139,250,0.28)',
+        glow: '#a78bfa',
+        done: Boolean(h.log?.[t]),
+        idx: HABIT_SPECS.length + i,
+      }))
+    return [...base, ...extra]
+  }, [habits, s.water, s.health, t])
+
+  const doneCount = mergedCards.filter(c => c.done).length
 
   const toggleTile = (item: any, e: any) => {
-    // Match with user habit or generic habit slot
-    let target = habits.find((h: any) => h.id === item.id || h.title?.includes(item.title.split(' ')[0]))
+    const target = habits.find((h: any) => h.id === item.id)
     const willBeDone = target ? !target.log?.[t] : true
 
     up(d => {
-      let hObj = d.habits.find((h: any) => h.id === item.id || h.title?.includes(item.title.split(' ')[0]))
+      let hObj = d.habits.find((h: any) => h.id === item.id)
       if (!hObj) {
         hObj = { id: item.id, title: item.title, log: {} }
         d.habits.push(hObj)
@@ -1417,38 +659,74 @@ export function AestheticHabitsGrid({ onOpenHabits }: { onOpenHabits?: () => voi
     if (willBeDone) {
       sfx.done()
       burst(e.clientX || 200, e.clientY || 200, item.glow, 18)
-      floatEmoji(e.clientX || 200, e.clientY || 200, item.ic, 4)
-      gain(item.xp)
+      gain(item.xp, 2)
+      emitToast(`+${fa(item.xp)} XP · عادت ثبت شد`, item.title, 'xp')
     } else {
       sfx.tap()
     }
+  }
+
+  const handleAddHabit = (e: any) => {
+    e.preventDefault()
+    if (!newTitle.trim()) return
+    up(d => {
+      d.habits.push({ id: Date.now(), title: newTitle.trim(), log: {} })
+    })
+    setNewTitle('')
+    setAdding(false)
+    sfx.tap()
   }
 
   return (
     <div className="glass aesthetic-habits-panel">
       <div className="row between habits-header-row">
         <div>
-          <b className="card-kicker">عادت‌های روزانه (Habits Board)</b>
-          <small style={{ display: 'block' }}>
-            {fa(doneCount)} از {fa(habitTemplates.length)} عادت امروز کامل شده است
+          <b className="card-kicker">عادت‌های روزانه</b>
+          <small className="num" style={{ display: 'block' }}>
+            {fa(doneCount)} از {fa(mergedCards.length)} عادت امروز کامل شده است
           </small>
         </div>
+
+        {/* Mini Bead-Chain matching active header theme (from reference videos) */}
+        <div className="habits-bead-chain" aria-hidden="true">
+          <span className="bead-line" />
+          {mergedCards.slice(0, 10).map(c => (
+            <span
+              key={c.id}
+              className={'bead-node' + (c.done ? ' on' : '')}
+              style={{ ['--bglow' as any]: c.glow }}
+              title={c.title}
+            />
+          ))}
+        </div>
+
         <div className="row" style={{ gap: 6 }}>
+          <button type="button" className="btn sm ghost" onClick={() => setAdding(a => !a)} title="افزودن عادت تازه">
+            <Plus size={14} />
+            <span>افزودن</span>
+          </button>
           <button type="button" className="iconbtn" onClick={onOpenHabits}>
-            مدیریت عادت‌ها ←
+            <span>مدیریت</span>
+            <ChevronLeft size={14} />
           </button>
         </div>
       </div>
 
-      <div className="aesthetic-habits-grid">
-        {habitTemplates.map(it => {
-          const userHabit = habits.find((h: any) => h.id === it.id || h.title?.includes(it.title.split(' ')[0]))
-          const isDone = Boolean(userHabit?.log?.[t])
+      {adding && (
+        <form onSubmit={handleAddHabit} className="row" style={{ gap: 6, marginBottom: 12 }}>
+          <input className="inp sm grow" placeholder="عنوان عادت تازه…" value={newTitle} onChange={e => setNewTitle(e.target.value)} autoFocus />
+          <button type="submit" className="btn sm">ذخیره</button>
+          <button type="button" className="btn sm ghost" onClick={() => setAdding(false)}>لغو</button>
+        </form>
+      )}
 
+      <div className="aesthetic-habits-grid">
+        {mergedCards.map(it => {
+          const IconComp = it.Icon
           return (
             <div
-              key={it.id}
-              className={'pastel-habit-card' + (isDone ? ' done' : '')}
+              key={`${it.id}-${it.idx}`}
+              className={'pastel-habit-card' + (it.done ? ' done' : '')}
               style={{
                 ['--hbg' as any]: it.bg,
                 ['--hborder' as any]: it.border,
@@ -1456,26 +734,34 @@ export function AestheticHabitsGrid({ onOpenHabits }: { onOpenHabits?: () => voi
               }}
               onClick={e => toggleTile(it, e)}
             >
-              <div className="row between habit-card-top">
-                <span className="habit-ic">{it.ic}</span>
-                <span className="habit-xp-pill">+{fa(it.xp)} XP</span>
+              <div className="habit-card-top">
+                <span className="habit-ic-badge" style={{ color: it.glow, background: `${it.glow}1f` }}>
+                  <IconComp size={16} />
+                </span>
+                <span className="habit-streak-meta num">
+                  <Flame size={12} />
+                  <span>{fa(it.streak)}</span>
+                </span>
+                <button
+                  type="button"
+                  className={'habit-check-btn' + (it.done ? ' on' : '')}
+                  onClick={e => {
+                    e.stopPropagation()
+                    toggleTile(it, e)
+                  }}
+                  aria-label={it.title}
+                >
+                  {it.done && <Check size={13} strokeWidth={3} />}
+                </button>
               </div>
-              <div className="habit-card-body">
-                <b className="habit-title ell">{it.title}</b>
-                <span className="habit-en-title ell">{it.en}</span>
-                <small className="habit-metric ell">{isDone ? 'انجام شد ✓' : it.metric}</small>
+
+              <div className="habit-card-bottom">
+                <div className="grow" style={{ minWidth: 0 }}>
+                  <b className="habit-title ell">{it.title}</b>
+                  <small className="habit-metric ell">{it.done ? 'انجام شد' : it.metric}</small>
+                </div>
+                <SceneMiniCharm theme={sceneTheme} lit={it.done} color={it.glow} />
               </div>
-              <button
-                type="button"
-                className={'habit-check-btn' + (isDone ? ' on' : '')}
-                onClick={e => {
-                  e.stopPropagation()
-                  toggleTile(it, e)
-                }}
-                aria-label={it.title}
-              >
-                {isDone ? '✓' : ''}
-              </button>
             </div>
           )
         })}
@@ -1485,67 +771,189 @@ export function AestheticHabitsGrid({ onOpenHabits }: { onOpenHabits?: () => voi
 }
 
 /* ========================================================
-   2. 3D Wooden Bookshelf Widget (Matches Video 00:09, 00:10)
+   3D Wooden Bookshelf + Two-Page Open Book Modal (Persisted)
    ======================================================== */
 export function WoodenBookshelfWidget({ onOpenLibrary }: { onOpenLibrary?: () => void }) {
   const [s, up] = useLunar()
-  const [activeBook, setActiveBook] = useState<any | null>(null)
-  const [catPurrs, setCatPurrs] = useState(0)
+  const books: BookshelfBook[] = s.planner?.bookshelf?.length ? s.planner.bookshelf : DEFAULT_PLANNER_WIDGETS().bookshelf
+  const [activeBookId, setActiveBookId] = useState<number | null>(null)
   const [candleLit, setCandleLit] = useState(true)
+  const [catBlink, setCatBlink] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [newTitle, setNewTitle] = useState('')
+  const [newAuthor, setNewAuthor] = useState('')
+  const [newPages, setNewPages] = useState('300')
 
-  const booksList = [
-    { id: 1, title: 'Tomorrow, and Tomorrow', faTitle: 'فردا، و فردا، و فردا', author: 'Gabrielle Zevin', total: 418, read: 258, color: '#1e3a8a', spine: 'linear-gradient(180deg, #1e40af, #172554)', gold: true, cat: 'رمان و بازی' },
-    { id: 2, title: 'Four Thousand Weeks', faTitle: 'چهار هزار هفته', author: 'Oliver Burkeman', total: 288, read: 74, color: '#b45309', spine: 'linear-gradient(180deg, #d97706, #78350f)', gold: true, cat: 'مدیریت زمان آرام' },
-    { id: 3, title: 'The Creative Act', faTitle: 'عمل خلاقانه', author: 'Rick Rubin', total: 432, read: 180, color: '#b91c1c', spine: 'linear-gradient(180deg, #dc2626, #7f1d1d)', gold: true, cat: 'خلاقیت و هنر' },
-    { id: 4, title: 'Stem Cells & Skin', faTitle: 'سلول‌های بنیادی و پوست', author: 'Academic Reference', total: 520, read: 310, color: '#047857', spine: 'linear-gradient(180deg, #059669, #064e3b)', gold: true, cat: 'پژوهش PhD ۲۰۲۸' },
-    { id: 5, title: 'Aesthetic Anatomy', faTitle: 'آناتومی بالینی زیبایی', author: 'Medical Atlas', total: 340, read: 215, color: '#831843', spine: 'linear-gradient(180deg, #be185d, #500724)', gold: true, cat: 'پزشکی زیبایی' },
-    { id: 6, title: 'Atomic Habits', faTitle: 'عادت‌های اتمی', author: 'James Clear', total: 320, read: 290, color: '#334155', spine: 'linear-gradient(180deg, #475569, #0f172a)', gold: true, cat: 'رشد فردی' },
-  ]
+  useEffect(() => {
+    const id = setInterval(() => {
+      setCatBlink(true)
+      setTimeout(() => setCatBlink(false), 220)
+    }, 4200)
+    return () => clearInterval(id)
+  }, [])
 
-  const addPages = (pages: number, e: any) => {
-    if (!activeBook) return
-    const newPages = Math.min(activeBook.total, activeBook.read + pages)
-    activeBook.read = newPages
-    setActiveBook({ ...activeBook })
+  const activeBook = useMemo(() => books.find(b => b.id === activeBookId) || null, [books, activeBookId])
+  const finishedCount = books.filter(b => b.read >= b.total).length + 6
+  const featuredBooks = books.slice(0, 2)
+  const spineBooks = books.slice(2)
+
+  const setPages = (bookId: number, nextRead: number, e?: any) => {
+    const book = books.find(b => b.id === bookId)
+    if (!book) return
+    const clamped = Math.max(0, Math.min(book.total, Math.round(nextRead)))
+    const delta = clamped - book.read
+    up(d => {
+      const target = d.planner.bookshelf.find((b: any) => b.id === bookId)
+      if (target) target.read = clamped
+    })
     sfx.page()
-    burst(e.clientX || 200, e.clientY || 200, '#ffd978', 14)
-    gain(pages >= 25 ? 15 : 8)
+    if (delta > 0) {
+      if (e) burst(e.clientX || 240, e.clientY || 240, '#ffd978', 12)
+      gain(delta >= 20 ? 15 : 8)
+      emitToast(`+${fa(delta)} صفحه ثبت شد`, book.faTitle, 'xp')
+      if (clamped >= book.total && book.read < book.total) {
+        confetti()
+        emitToast('تبریک! کتاب تمام شد', book.faTitle, 'trophy')
+      }
+    }
   }
+
+  const updateQuote = (bookId: number, quote: string) => {
+    up(d => {
+      const target = d.planner.bookshelf.find((b: any) => b.id === bookId)
+      if (target) target.quote = quote
+    })
+  }
+
+  const addBook = (e: any) => {
+    e.preventDefault()
+    if (!newTitle.trim()) return
+    const palette = [
+      ['#2563eb', '#172554'],
+      ['#db2777', '#500724'],
+      ['#059669', '#064e3b'],
+      ['#d97706', '#78350f'],
+      ['#7c3aed', '#2e1065'],
+    ]
+    const pair = palette[books.length % palette.length]
+    const total = Math.max(40, parseInt(newPages, 10) || 280)
+    up(d => {
+      d.planner.bookshelf.push({
+        id: Date.now(),
+        title: newTitle.trim(),
+        faTitle: newTitle.trim(),
+        author: newAuthor.trim() || 'کتابخانه رویا',
+        total,
+        read: 0,
+        color1: pair[0],
+        color2: pair[1],
+        cat: 'مطالعه آزاد',
+        quote: '',
+      })
+    })
+    setNewTitle('')
+    setNewAuthor('')
+    setNewPages('300')
+    setAdding(false)
+    sfx.tap()
+  }
+
+  const paceInfo = activeBook ? calculateReadingFinishDays(activeBook.total, activeBook.read, 20) : null
 
   return (
     <div className="glass wooden-bookshelf-card">
       <div className="row between" style={{ marginBottom: 8, padding: '0 4px' }}>
         <div>
-          <b className="card-kicker">قفسهٔ کتاب‌های رویا (Library Shelf)</b>
-          <small style={{ display: 'block' }}>مطالعه آرام و پیوسته · کلیک روی هر کتاب برای پیشرفت</small>
+          <b className="card-kicker">قفسهٔ کتاب‌های رویا</b>
+          <small className="num" style={{ display: 'block' }}>
+            {fa(finishedCount)} کتاب مطالعه شده · روی هر کتاب برای ثبت صفحات کلیک کن
+          </small>
         </div>
-        <button type="button" className="iconbtn" onClick={onOpenLibrary}>
-          کتابخانه ←
-        </button>
+        <div className="row" style={{ gap: 6 }}>
+          <button type="button" className="btn sm ghost" onClick={() => setAdding(a => !a)}>
+            <Plus size={14} />
+            <span>کتاب جدید</span>
+          </button>
+          <button type="button" className="iconbtn" onClick={onOpenLibrary}>
+            <span>کتابخانه</span>
+            <ChevronLeft size={14} />
+          </button>
+        </div>
       </div>
 
+      {adding && (
+        <form onSubmit={addBook} className="inline-add-box" style={{ marginBottom: 12 }}>
+          <input className="inp sm" placeholder="نام کتاب…" value={newTitle} onChange={e => setNewTitle(e.target.value)} autoFocus />
+          <input className="inp sm" placeholder="نویسنده" value={newAuthor} onChange={e => setNewAuthor(e.target.value)} />
+          <input className="inp sm num" type="number" min="20" placeholder="تعداد صفحات" value={newPages} onChange={e => setNewPages(e.target.value)} />
+          <button type="submit" className="btn sm">افزودن</button>
+        </form>
+      )}
+
+      {/* Dual Timber Bookshelf Stage (Top Featured Covers + Bottom Spines, Plaque, Candle, Cat) */}
       <div className="bookshelf-stage">
-        {/* Books Array standing vertically */}
+        {/* TOP SHELF: Featured Front-Facing Books + Side Spines + Plant */}
+        <div className="shelf-tier top-tier">
+          <div className="shelf-featured-row">
+            {featuredBooks.map(fb => {
+              const pct = Math.round((fb.read / Math.max(1, fb.total)) * 100)
+              return (
+                <button
+                  key={fb.id}
+                  type="button"
+                  className="featured-book-item"
+                  onClick={() => {
+                    setActiveBookId(fb.id)
+                    sfx.tap()
+                  }}
+                >
+                  <div className="featured-book-cover" style={{ background: `linear-gradient(155deg, ${fb.color1}, ${fb.color2})` }}>
+                    <span className="cover-ribbon" />
+                    <b className="cover-name">{fb.title}</b>
+                    <small className="cover-author ell">{fb.author}</small>
+                    <div className="cover-waves" aria-hidden="true" />
+                  </div>
+                  <div className="featured-book-meta">
+                    <b className="ell">{fb.faTitle}</b>
+                    <small className="num">صفحه {fa(fb.read)} از {fa(fb.total)} ({fa(pct)}٪)</small>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+        <div className="wooden-shelf-plank">
+          <div className="plank-highlight" />
+          <div className="plank-shadow" />
+        </div>
+
+        {/* BOTTOM SHELF: Spines + Annual Goal Frame + Candle + Black Cat */}
         <div className="shelf-books-row">
-          {booksList.map(b => (
-            <div
+          {spineBooks.map(b => (
+            <button
               key={b.id}
+              type="button"
               className="shelf-book-spine"
-              style={{ background: b.spine }}
+              style={{ background: `linear-gradient(180deg, ${b.color1}, ${b.color2})` }}
               onClick={() => {
-                setActiveBook(b)
+                setActiveBookId(b.id)
                 sfx.tap()
               }}
               title={`${b.faTitle} — ${fa(b.read)}/${fa(b.total)} صفحه`}
             >
               <div className="spine-ribbon" />
               <span className="spine-title">{b.title}</span>
-              <span className="spine-pages num">{fa(Math.round((b.read / b.total) * 100))}%</span>
-            </div>
+              <span className="spine-pages num">{fa(Math.round((b.read / Math.max(1, b.total)) * 100))}%</span>
+            </button>
           ))}
 
-          {/* Shelf Accessories: Candle, Cute Cat, and Mini Clock */}
+          {/* Shelf Decor: Goal Plaque + Glowing Candle SVG + Blinking Cat SVG */}
           <div className="shelf-accessories">
+            <div className="shelf-goal-plaque" title="هدف مطالعه امسال">
+              <strong className="num">{fa(finishedCount)}</strong>
+              <small className="num">از ۱۲ هدف</small>
+            </div>
+
             <button
               type="button"
               className={'shelf-candle' + (candleLit ? ' lit' : '')}
@@ -1553,72 +961,145 @@ export function WoodenBookshelfWidget({ onOpenLibrary }: { onOpenLibrary?: () =>
                 setCandleLit(!candleLit)
                 sfx.tap()
               }}
-              title="روشن/خاموش کردن شمع"
+              title="روشن و خاموش کردن شمع مطالعه"
+              aria-label="شمع مطالعه"
             >
-              <span className="candle-flame" />
-              <span className="candle-body">🕯️</span>
+              <svg viewBox="0 0 32 48" className="candle-svg" aria-hidden="true">
+                {candleLit && (
+                  <>
+                    <circle cx="16" cy="11" r="10" fill="rgba(251,191,36,0.34)" className="l-halo-pulse" />
+                    <path d="M16 4 C19 9 19.5 14 16 15.5 C12.5 14 13 9 16 4 Z" fill="#fde047" className="candle-flame-anim" />
+                  </>
+                )}
+                <line x1="16" y1="15" x2="16" y2="19" stroke="#334155" strokeWidth="1.5" />
+                <rect x="9" y="19" width="14" height="25" rx="3" fill="#fef3c7" />
+                <path d="M9 22 Q13 26 16 22 Q19 25 23 22 L23 19 L9 19 Z" fill="#fffbeb" />
+              </svg>
             </button>
+
             <button
               type="button"
               className="shelf-cat"
               onClick={e => {
-                setCatPurrs(c => c + 1)
                 sfx.tap()
                 burst(e.clientX || 150, e.clientY || 150, '#ffd978', 12)
-                floatEmoji(e.clientX || 150, e.clientY || 150, catPurrs % 2 ? '💜' : '🐾', 3)
+                floatEmoji(e.clientX || 150, e.clientY || 150, '🐾', 3)
                 gain(1)
               }}
-              title="ناز کردن گربه ماه (ماهک)"
+              title="ناز کردن ماهک"
+              aria-label="گربه ماهک"
             >
-              🐈‍⬛
+              <svg viewBox="0 0 40 42" className="cat-svg" aria-hidden="true">
+                {/* Tail */}
+                <path d="M 30 35 Q 38 30 35 20" fill="none" stroke="#1e1b2e" strokeWidth="3.5" strokeLinecap="round" />
+                {/* Body & Head */}
+                <ellipse cx="20" cy="30" rx="11" ry="10" fill="#1e1b2e" />
+                <circle cx="20" cy="17" r="8.5" fill="#1e1b2e" />
+                {/* Ears */}
+                <polygon points="12.5,14 11,4 18,10" fill="#1e1b2e" />
+                <polygon points="27.5,14 29,4 22,10" fill="#1e1b2e" />
+                <polygon points="13.2,12 12.2,6.5 16.5,10" fill="#f472b6" opacity="0.45" />
+                <polygon points="26.8,12 27.8,6.5 23.5,10" fill="#f472b6" opacity="0.45" />
+                {/* Blinking Amber Eyes */}
+                <ellipse cx="16.8" cy="17" rx="1.6" ry={catBlink ? 0.25 : 1.7} fill="#fde047" />
+                <ellipse cx="23.2" cy="17" rx="1.6" ry={catBlink ? 0.25 : 1.7} fill="#fde047" />
+                {/* Nose */}
+                <polygon points="19,19.5 21,19.5 20,20.8" fill="#f9a8d4" />
+              </svg>
             </button>
           </div>
         </div>
 
-        {/* Realistic Wooden Shelf Surface */}
         <div className="wooden-shelf-plank">
           <div className="plank-highlight" />
           <div className="plank-shadow" />
         </div>
       </div>
 
-      {/* Floating Book Detail Drawer when a book is picked (Matching Video 00:10) */}
-      {activeBook && (
-        <div className="book-inspection-modal glass" onClick={e => e.stopPropagation()}>
-          <div className="row between" style={{ marginBottom: 6 }}>
-            <span className="book-modal-tag">{activeBook.cat}</span>
-            <button type="button" className="x" onClick={() => setActiveBook(null)}>
-              ✕
+      {/* Two-Page Open Book Spread Modal rendered in document.body to avoid glass overflow clipping */}
+      {activeBook && paceInfo && createPortal(
+        <div className="book-spread-overlay" onClick={() => setActiveBookId(null)}>
+          <div className="book-spread-modal" onClick={e => e.stopPropagation()} role="dialog" aria-label={activeBook.faTitle}>
+            <button type="button" className="spread-close-btn" onClick={() => setActiveBookId(null)} aria-label="بستن کتاب">
+              <X size={16} />
             </button>
+
+            {/* Left Page: Quote & Reflection */}
+            <div className="book-page book-page-left">
+              <div className="page-header-box">
+                <BookMarked size={18} />
+                <span>از کتابخانهٔ تو</span>
+                <b className="num">{fa(paceInfo.pct)}٪ مطالعه شده</b>
+              </div>
+              <label className="page-quote-label" htmlFor="book-quote-input">
+                چه جمله یا فکری از این کتاب با تو ماند؟
+              </label>
+              <textarea
+                id="book-quote-input"
+                className="page-lined-textarea"
+                placeholder="جمله‌ای که دوست داشتی یا نکتهٔ کلیدی را اینجا بنویس…"
+                value={activeBook.quote || ''}
+                onChange={e => updateQuote(activeBook.id, e.target.value)}
+              />
+            </div>
+
+            {/* Right Page: Big Page Counter, Slider & Increments */}
+            <div className="book-page book-page-right">
+              <div>
+                <h3 className="spread-book-title">{activeBook.faTitle}</h3>
+                <small className="spread-book-author">{activeBook.title} · {activeBook.author}</small>
+              </div>
+
+              <div className="spread-page-counter num">
+                <strong>{fa(activeBook.read)}</strong>
+                <span>از {fa(activeBook.total)} صفحه</span>
+              </div>
+
+              <input
+                type="range"
+                min={0}
+                max={activeBook.total}
+                value={activeBook.read}
+                onChange={e => setPages(activeBook.id, Number(e.target.value))}
+                className="spread-range"
+                aria-label="تعداد صفحات خوانده شده"
+              />
+
+              <div className="spread-quick-btns">
+                {[5, 10, 25].map(step => (
+                  <button key={step} type="button" className="spread-step-btn num" onClick={e => setPages(activeBook.id, activeBook.read + step, e)}>
+                    +{fa(step)}
+                  </button>
+                ))}
+              </div>
+
+              <p className="spread-pace-note num">
+                {paceInfo.remaining === 0
+                  ? 'این کتاب را با موفقیت تمام کرده‌ای!'
+                  : `${fa(paceInfo.remaining)} صفحه مانده؛ با روزی ۲۰ صفحه تا ${fa(paceInfo.daysLeft)} روز دیگر تمام می‌شود.`}
+              </p>
+
+              <div className="spread-footer-actions">
+                <button
+                  type="button"
+                  className="spread-finish-btn"
+                  onClick={e => setPages(activeBook.id, activeBook.total, e)}
+                  disabled={paceInfo.remaining === 0}
+                >
+                  {paceInfo.remaining === 0 ? 'تمام شده ✓' : 'علامت‌گذاری به‌عنوان تمام‌شده'}
+                </button>
+              </div>
+            </div>
           </div>
-          <h3 className="book-modal-title">{activeBook.faTitle}</h3>
-          <small className="book-modal-author">{activeBook.title} · {activeBook.author}</small>
-          <div className="book-modal-pages row between num" style={{ marginTop: 8 }}>
-            <span>{fa(activeBook.read)} از {fa(activeBook.total)} صفحه</span>
-            <b className="gold">{fa(Math.round((activeBook.read / activeBook.total) * 100))}%</b>
-          </div>
-          <div className="meter thin" style={{ margin: '6px 0 12px' }}>
-            <i style={{ width: `${(activeBook.read / activeBook.total) * 100}%` }} />
-          </div>
-          <div className="row between">
-            <button type="button" className="btn sm aibtn" onClick={e => addPages(10, e)}>
-              +۱۰ صفحه
-            </button>
-            <button type="button" className="btn sm aibtn" onClick={e => addPages(25, e)}>
-              +۲۵ صفحه
-            </button>
-            <button type="button" className="btn sm ghost" onClick={() => setActiveBook(null)}>
-              بستن
-            </button>
-          </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   )
 }
 
 /* ========================================================
-   3. Forest / Tree of Growth Widget (Matches Video 00:13, 00:14)
+   Forest / Orchard of Growth Widget (With Generated Backdrop)
    ======================================================== */
 export function ForestTreeWidget() {
   const [s] = useLunar()
@@ -1632,78 +1113,77 @@ export function ForestTreeWidget() {
     setFlutter(true)
     setTimeout(() => setFlutter(false), 900)
     sfx.chime()
-    burst(e.clientX || 200, e.clientY || 200, '#ff9ec4', 20)
-    floatEmoji(e.clientX || 200, e.clientY || 200, '🌸', 6)
+    burst(e.clientX || 200, e.clientY || 200, '#ff9ec4', 18)
     gain(2)
   }
 
   return (
-    <div className="glass forest-tree-card" onClick={tapTree} title="روی درخت بزن تا شکوفه‌ها ببارند!">
-      <div className="row between" style={{ marginBottom: 4 }}>
-        <div>
-          <b className="card-kicker">جنگل و درخت رشد (Forest)</b>
-          <small style={{ display: 'block' }}>
-            سطح {fa(lv)} · {fa(Math.max(0, nextLevelXp - currentLevelXp))} XP تا شکوفایی مرحله بعد
-          </small>
-        </div>
-        <span className="forest-badge num">🌱 سطح {fa(lv)}</span>
-      </div>
+    <div className="glass forest-tree-card" onClick={tapTree} title="روی درخت بزن تا شکوفه‌ها ببارند">
+      <img src={ART.orchardGrove} alt="" aria-hidden="true" className="forest-backdrop-img" referrerPolicy="no-referrer" />
+      <div className="forest-backdrop-scrim" aria-hidden="true" />
 
-      <div className={'forest-tree-stage' + (flutter ? ' fluttering' : '')}>
-        <svg viewBox="0 0 200 160" className="tree-svg" aria-hidden="true">
-          <defs>
-            <radialGradient id="treeCrownG" cx="50%" cy="40%" r="55%">
-              <stop offset="0%" stopColor="#ffb3cc" />
-              <stop offset="50%" stopColor="#f472b6" />
-              <stop offset="100%" stopColor="#db2777" />
-            </radialGradient>
-            <radialGradient id="treeShadow" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="rgba(0,0,0,0.3)" />
-              <stop offset="100%" stopColor="rgba(0,0,0,0)" />
-            </radialGradient>
-          </defs>
-
-          {/* Ground Shadow */}
-          <ellipse cx="100" cy="148" rx="60" ry="8" fill="url(#treeShadow)" />
-
-          {/* Trunk & Branches */}
-          <path
-            d="M 94 148 L 96 108 Q 88 92 78 84 L 84 82 Q 95 90 98 104 L 102 104 Q 106 88 120 78 L 124 82 Q 112 90 104 108 L 106 148 Z"
-            fill="#5c3826"
-          />
-
-          {/* Lush Cloud Foliage Canopy */}
-          <circle cx="100" cy="62" r="38" fill="url(#treeCrownG)" opacity="0.95" />
-          <circle cx="70" cy="74" r="28" fill="#ff9ec4" opacity="0.9" />
-          <circle cx="130" cy="72" r="28" fill="#f472b6" opacity="0.9" />
-          <circle cx="86" cy="48" r="24" fill="#ffd1e3" opacity="0.92" />
-          <circle cx="116" cy="50" r="22" fill="#ffd1e3" opacity="0.92" />
-
-          {/* Cherry Blossom Highlights */}
-          {[
-            [76, 56], [98, 42], [122, 58], [64, 82], [102, 78], [136, 76], [88, 70], [114, 68]
-          ].map(([bx, by], i) => (
-            <circle key={i} cx={bx} cy={by} r="3.2" fill="#fff5f8" className="l-twinkle" style={{ animationDelay: `${i * 0.3}s` }} />
-          ))}
-        </svg>
-
-        {/* Floating Sakura Petals */}
-        <div className="sakura-petals-wrap" aria-hidden="true">
-          {[...Array(6)].map((_, i) => (
-            <span key={i} className="sakura-petal" style={{ left: `${20 + i * 14}%`, animationDelay: `${i * 0.7}s` }}>
-              🌸
+      <div className="forest-fg">
+        <div className="row between" style={{ marginBottom: 4 }}>
+          <div>
+            <b className="card-kicker">باغ و درخت رشد</b>
+            <small className="num" style={{ display: 'block' }}>
+              سطح {fa(lv)} · {fa(Math.max(0, nextLevelXp - currentLevelXp))} XP تا شکوفایی بعدی
+            </small>
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <span className="forest-stat num">
+              <Flame size={13} /> {fa(s.streak || 1)}
             </span>
-          ))}
+            <span className="forest-stat num">
+              <Shield size={13} /> {fa(Math.max(1, Math.floor(lv / 2)))}
+            </span>
+          </div>
         </div>
-      </div>
 
-      <div className="forest-xp-meter-wrap">
-        <div className="row between num" style={{ fontSize: 12, marginBottom: 4 }}>
-          <span>{fa(currentLevelXp)} از {fa(nextLevelXp)} XP</span>
-          <b className="gold">{fa(pct)}٪</b>
+        <div className={'forest-tree-stage' + (flutter ? ' fluttering' : '')}>
+          <svg viewBox="0 0 200 160" className="tree-svg" aria-hidden="true">
+            <defs>
+              <radialGradient id="treeCrownG" cx="50%" cy="40%" r="55%">
+                <stop offset="0%" stopColor="#ffb3cc" />
+                <stop offset="50%" stopColor="#f472b6" />
+                <stop offset="100%" stopColor="#db2777" />
+              </radialGradient>
+              <radialGradient id="treeShadow" cx="50%" cy="50%" r="50%">
+                <stop offset="0%" stopColor="rgba(0,0,0,0.3)" />
+                <stop offset="100%" stopColor="rgba(0,0,0,0)" />
+              </radialGradient>
+            </defs>
+
+            <ellipse cx="100" cy="148" rx="60" ry="8" fill="url(#treeShadow)" />
+            <path d="M 94 148 L 96 108 Q 88 92 78 84 L 84 82 Q 95 90 98 104 L 102 104 Q 106 88 120 78 L 124 82 Q 112 90 104 108 L 106 148 Z" fill="#5c3826" />
+            <circle cx="100" cy="62" r="38" fill="url(#treeCrownG)" opacity="0.96" />
+            <circle cx="70" cy="74" r="28" fill="#ff9ec4" opacity="0.92" />
+            <circle cx="130" cy="72" r="28" fill="#f472b6" opacity="0.92" />
+            <circle cx="86" cy="48" r="24" fill="#ffd1e3" opacity="0.95" />
+            <circle cx="116" cy="50" r="22" fill="#ffd1e3" opacity="0.95" />
+
+            {[
+              [76, 56], [98, 42], [122, 58], [64, 82], [102, 78], [136, 76], [88, 70], [114, 68],
+            ].map(([bx, by], i) => (
+              <circle key={i} cx={bx} cy={by} r="3.2" fill="#fff5f8" className="l-twinkle" style={{ animationDelay: `${i * 0.3}s` }} />
+            ))}
+          </svg>
+
+          <div className="sakura-petals-wrap" aria-hidden="true">
+            {[...Array(6)].map((_, i) => (
+              <span key={i} className="sakura-svg-petal" style={{ left: `${18 + i * 13}%`, animationDelay: `${i * 0.75}s` }} />
+            ))}
+          </div>
         </div>
-        <div className="meter thin">
-          <i style={{ width: `${pct}%` }} />
+
+        <div className="forest-xp-meter-wrap">
+          <div className="row between num" style={{ fontSize: 12, marginBottom: 4 }}>
+            <span>{fa(currentLevelXp)} از {fa(nextLevelXp)} XP</span>
+            <b className="gold">{fa(pct)}٪</b>
+          </div>
+          <div className="meter thin">
+            <i style={{ width: `${pct}%` }} />
+          </div>
         </div>
       </div>
     </div>
@@ -1711,39 +1191,64 @@ export function ForestTreeWidget() {
 }
 
 /* ========================================================
-   4. Interactive Zen Breathe Mandala Widget (Matches Video 00:13)
+   Interactive Zen Breathe Mandala Widget (Live Countdown)
    ======================================================== */
 export function BreatheMandalaWidget() {
   const [phase, setPhase] = useState<'in' | 'hold' | 'out'>('in')
-  const [activeDuration, setActiveDuration] = useState('1m')
+  const [durationMin, setDurationMin] = useState(1)
   const [running, setRunning] = useState(false)
+  const [secondsLeft, setSecondsLeft] = useState(60)
 
   useEffect(() => {
-    if (!running) return
-    const interval = setInterval(() => {
+    if (!running) {
+      setSecondsLeft(durationMin * 60)
+      return
+    }
+    const phaseId = setInterval(() => {
       setPhase(p => (p === 'in' ? 'hold' : p === 'hold' ? 'out' : 'in'))
     }, 4000)
-    return () => clearInterval(interval)
-  }, [running])
+    const secId = setInterval(() => {
+      setSecondsLeft(prev => {
+        if (prev <= 1) {
+          setRunning(false)
+          sfx.chime()
+          gain(10)
+          emitToast('یک دقیقه آرامش کامل شد', '+۱۰ XP برای تنفس آگاهانه', 'xp')
+          return durationMin * 60
+        }
+        return prev - 1
+      })
+    }, 1000)
+    return () => {
+      clearInterval(phaseId)
+      clearInterval(secId)
+    }
+  }, [running, durationMin])
 
-  const phaseLabel = phase === 'in' ? 'دم عمیق (Breathe in)' : phase === 'hold' ? 'مکث و آرامش (Hold)' : 'بازدم آرام (Breathe out)'
+  const phaseLabel = phase === 'in' ? 'دم عمیق…' : phase === 'hold' ? 'مکث آرام…' : 'بازدم رها…'
+  const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0')
+  const ss = String(secondsLeft % 60).padStart(2, '0')
 
   return (
     <div className="glass breathe-mandala-card">
       <div className="row between" style={{ marginBottom: 6 }}>
         <div>
-          <b className="card-kicker">تنفس و آرامش (Breathe)</b>
-          <small style={{ display: 'block' }}>یک دقیقه کافی است · A minute is enough</small>
+          <b className="card-kicker">تنفس و آرامش</b>
+          <small style={{ display: 'block' }}>یک دقیقه کافی است · {fa(mm)}:{fa(ss)}</small>
         </div>
         <div className="breathe-dur-chips">
-          {['1m', '3m', '5m'].map(d => (
+          {[1, 3, 5].map(m => (
             <button
-              key={d}
+              key={m}
               type="button"
-              className={'chip sm' + (activeDuration === d ? ' on' : '')}
-              onClick={() => setActiveDuration(d)}
+              className={'chip sm num' + (durationMin === m ? ' on' : '')}
+              onClick={() => {
+                setDurationMin(m)
+                setRunning(false)
+                setSecondsLeft(m * 60)
+              }}
             >
-              {d}
+              {fa(m)} دقیقه
             </button>
           ))}
         </div>
@@ -1761,33 +1266,25 @@ export function BreatheMandalaWidget() {
             </defs>
             <circle cx="60" cy="60" r="48" fill="rgba(192,132,252,0.15)" />
             {[0, 45, 90, 135, 180, 225, 270, 315].map(ang => (
-              <ellipse
-                key={ang}
-                cx="60"
-                cy="38"
-                rx="14"
-                ry="22"
-                fill="url(#petalG)"
-                opacity="0.6"
-                transform={`rotate(${ang} 60 60)`}
-              />
+              <ellipse key={ang} cx="60" cy="38" rx="14" ry="22" fill="url(#petalG)" opacity="0.6" transform={`rotate(${ang} 60 60)`} />
             ))}
-            <circle cx="60" cy="60" r="16" fill="#fff" opacity="0.9" />
+            <circle cx="60" cy="60" r="16" fill="#fff" opacity="0.92" />
           </svg>
         </div>
 
         <div className="breathe-prompt">
-          <b>{running ? phaseLabel : 'برای شروع آرامش کلیک کن'}</b>
+          <b>{running ? phaseLabel : 'برای شروع تنفس آگاهانه کلیک کن'}</b>
           <button
             type="button"
             className="btn sm aibtn"
             style={{ marginTop: 8 }}
             onClick={() => {
-              setRunning(!running)
+              setRunning(r => !r)
               sfx.tap()
             }}
           >
-            {running ? 'توقف' : 'شروع تنفس (Begin)'}
+            {running ? <Square size={13} /> : <Play size={13} />}
+            <span>{running ? 'توقف' : 'شروع تنفس'}</span>
           </button>
         </div>
       </div>
@@ -1796,92 +1293,238 @@ export function BreatheMandalaWidget() {
 }
 
 /* ========================================================
-   5. Top 3 Today & Schedule Widget (Matches Video 00:06)
+   Top 3 Today & Sun-Path Schedule Sky Curve (Persisted!)
    ======================================================== */
 export function DailyScheduleWidget({ onOpenTasks }: { onOpenTasks?: () => void }) {
   const [s, up] = useLunar()
-  const t = todayIso()
+  const top3 = s.planner?.top3?.length ? s.planner.top3 : DEFAULT_PLANNER_WIDGETS().top3
+  const blocks = s.planner?.timelineBlocks?.length ? s.planner.timelineBlocks : DEFAULT_PLANNER_WIDGETS().timelineBlocks
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editText, setEditText] = useState('')
+  const [addingTop3, setAddingTop3] = useState(false)
+  const [newTop3, setNewTop3] = useState('')
 
-  const defaultTop3 = [
-    { id: 't1', title: 'پیش‌نویس متدولوژی پایان‌نامه سرطان پوست', done: false, cat: 'پژوهش' },
-    { id: 't2', title: 'تمرین ۲۰ دقیقه واژگان تخصصی اسپانیایی', done: true, cat: 'زبان' },
-    { id: 't3', title: 'تکمیل فرم رزومه برای PhD 2028', done: false, cat: 'مهاجرت' },
-  ]
-
-  const scheduleTimeline = [
-    { time: '۰۸:۳۰', title: 'صبحگاه آرام، یوگا و صبحانه', icon: '🧘‍♀️', color: '#34d399' },
-    { time: '۱۰:۰۰', title: 'کشیک درمانی / مطالعه بالینی کیس‌ها', icon: '🩺', color: '#60a5fa' },
-    { time: '۱۶:۰۰', title: 'مرور روتین پوست و مطالعه تزریق زیبایی', icon: '💉', color: '#f472b6' },
-    { time: '۲۱:۰۰', title: 'ژورنال پروژه ۱۸۰ و ریلکسیشن شب', icon: '📓', color: '#c084fc' },
-  ]
-
-  const [top3, setTop3] = useState(defaultTop3)
+  const now = new Date()
+  const nowMinutes = now.getHours() * 60 + now.getMinutes()
+  const sunPt = computeSunArcPoint(nowMinutes)
 
   const toggleTask = (id: string, e: any) => {
-    setTop3(tasks =>
-      tasks.map(k => {
-        if (k.id === id) {
-          const willBe = !k.done
-          if (willBe) {
-            sfx.done()
-            burst(e.clientX || 200, e.clientY || 200, '#ffd978', 16)
-            gain(15)
-          } else {
-            sfx.tap()
-          }
-          return { ...k, done: willBe }
-        }
-        return k
+    let becameDone = false
+    up(d => {
+      const target = d.planner.top3.find((k: any) => k.id === id)
+      if (!target) return
+      becameDone = !target.done
+      target.done = becameDone
+    })
+    if (becameDone) {
+      sfx.done()
+      burst(e.clientX || 200, e.clientY || 200, '#ffd978', 16)
+      gain(15, 2)
+      emitToast('+۱۵ XP · اقدام طلایی تکمیل شد', 'آفرین رویا جان', 'xp')
+    } else {
+      sfx.tap()
+    }
+  }
+
+  const startEdit = (id: string, curTitle: string, e: any) => {
+    e.stopPropagation()
+    setEditingId(id)
+    setEditText(curTitle)
+  }
+
+  const saveEdit = (id: string, e: any) => {
+    e.preventDefault()
+    if (editText.trim()) {
+      up(d => {
+        const target = d.planner.top3.find((k: any) => k.id === id)
+        if (target) target.title = editText.trim()
       })
-    )
+    }
+    setEditingId(null)
+    sfx.tap()
+  }
+
+  const promoteUp = (idx: number, e: any) => {
+    e.stopPropagation()
+    if (idx <= 0) return
+    up(d => {
+      const arr = d.planner.top3
+      const [moved] = arr.splice(idx, 1)
+      arr.splice(idx - 1, 0, moved)
+    })
+    sfx.tap()
+  }
+
+  const handleAddTop3 = (e: any) => {
+    e.preventDefault()
+    if (!newTop3.trim()) return
+    up(d => {
+      d.planner.top3.push({ id: `t${Date.now()}`, title: newTop3.trim(), done: false, cat: 'امروز' })
+    })
+    setNewTop3('')
+    setAddingTop3(false)
+    sfx.tap()
   }
 
   const doneCount = top3.filter(k => k.done).length
+  const goCount = Math.max(0, top3.length - doneCount)
 
   return (
     <div className="glass daily-schedule-card">
       <div className="schedule-split-row">
-        {/* Top 3 Priorities Checklist */}
+        {/* Top 3 Priorities Checklist (Persisted) */}
         <div className="top3-column">
-          <div className="row between" style={{ marginBottom: 6 }}>
-            <b className="card-kicker">۳ اقدام طلایی امروز (Top 3)</b>
-            <span className="num gold">{fa(doneCount)} از ۳</span>
+          <div className="row between" style={{ marginBottom: 8 }}>
+            <div>
+              <b className="card-kicker">۳ اقدام طلایی امروز</b>
+              <small className="num" style={{ display: 'block' }}>
+                {fa(doneCount)} انجام‌شده · {fa(goCount)} باقی‌مانده
+              </small>
+            </div>
+            {/* Warm Sunrise Horizon SVG from Video 1 */}
+            <svg viewBox="0 0 40 24" width="36" height="22" aria-hidden="true">
+              <path d="M 6 19 A 14 14 0 0 1 34 19" fill="none" stroke="#fbbf24" strokeWidth="1.5" opacity="0.5" />
+              <circle cx="20" cy="18" r="6.5" fill="#fde047" />
+              <line x1="2" y1="19" x2="38" y2="19" stroke="#fbbf24" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
           </div>
+
           <div className="top3-list">
-            {top3.map(item => (
+            {top3.slice(0, 4).map((item, idx) => (
               <div
                 key={item.id}
-                className={'top3-item' + (item.done ? ' done' : '')}
-                onClick={e => toggleTask(item.id, e)}
+                className={'top3-item' + (idx === 0 && !item.done ? ' hero-priority' : '') + (item.done ? ' done' : '')}
+                onClick={e => editingId !== item.id && toggleTask(item.id, e)}
               >
-                <button type="button" className={'tick' + (item.done ? ' on' : '')}>
-                  {item.done ? '✓' : ''}
+                <button
+                  type="button"
+                  className={'tick' + (item.done ? ' on' : '')}
+                  onClick={e => {
+                    e.stopPropagation()
+                    toggleTask(item.id, e)
+                  }}
+                  aria-label={item.title}
+                >
+                  {item.done ? <Check size={12} strokeWidth={3} /> : <span className="num" style={{ fontSize: 11 }}>{fa(idx + 1)}</span>}
                 </button>
-                <div className="grow">
-                  <span className="top3-text ell">{item.title}</span>
-                  <small className="top3-cat">{item.cat}</small>
-                </div>
+
+                {editingId === item.id ? (
+                  <form onSubmit={e => saveEdit(item.id, e)} className="row grow" style={{ gap: 4 }} onClick={e => e.stopPropagation()}>
+                    <input className="inp sm grow" value={editText} onChange={e => setEditText(e.target.value)} autoFocus />
+                    <button type="submit" className="btn sm">ذخیره</button>
+                  </form>
+                ) : (
+                  <>
+                    <div className="grow" style={{ minWidth: 0 }}>
+                      <span className="top3-text ell">{item.title}</span>
+                      <small className="top3-cat">{item.cat}</small>
+                    </div>
+                    <div className="top3-mini-actions">
+                      {idx > 0 && (
+                        <button type="button" className="x sm" onClick={e => promoteUp(idx, e)} title="اولویت بالاتر" aria-label="اولویت بالاتر">
+                          <ArrowUp size={13} />
+                        </button>
+                      )}
+                      <button type="button" className="x sm" onClick={e => startEdit(item.id, item.title, e)} title="ویرایش" aria-label="ویرایش">
+                        <Pencil size={13} />
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             ))}
           </div>
+
+          {addingTop3 ? (
+            <form onSubmit={handleAddTop3} className="row" style={{ gap: 5, marginTop: 8 }}>
+              <input className="inp sm grow" placeholder="اولویت تازه…" value={newTop3} onChange={e => setNewTop3(e.target.value)} autoFocus />
+              <button type="submit" className="btn sm">ثبت</button>
+              <button type="button" className="btn sm ghost" onClick={() => setAddingTop3(false)}>لغو</button>
+            </form>
+          ) : (
+            top3.length < 4 && (
+              <button type="button" className="btn sm ghost" style={{ marginTop: 8 }} onClick={() => setAddingTop3(true)}>
+                <Plus size={13} />
+                <span>افزودن اولویت</span>
+              </button>
+            )
+          )}
         </div>
 
-        {/* Schedule Timeline */}
+        {/* Today's Schedule — Sun-Path Sky Arc from Video 1 & 2 */}
         <div className="timeline-column">
-          <div className="row between" style={{ marginBottom: 6 }}>
-            <b className="card-kicker">برنامه روز (Today's Timeline)</b>
+          <div className="row between" style={{ marginBottom: 8 }}>
+            <div>
+              <b className="card-kicker">برنامهٔ آسمان امروز</b>
+              <small className="num" style={{ display: 'block' }}>{fa(blocks.length)} بلاک زمانی فعال</small>
+            </div>
             <button type="button" className="iconbtn" onClick={onOpenTasks}>
-              همه کارها ←
+              <span>همه کارها</span>
+              <ChevronLeft size={14} />
             </button>
           </div>
-          <div className="timeline-chips-list">
-            {scheduleTimeline.map((item, idx) => (
-              <div key={idx} className="timeline-chip-row" style={{ ['--tc' as any]: item.color }}>
-                <span className="tl-time num">{item.time}</span>
-                <span className="tl-ic">{item.icon}</span>
-                <span className="tl-title ell">{item.title}</span>
-              </div>
-            ))}
+
+          <div className="sunpath-sky-card" onClick={onOpenTasks}>
+            <svg viewBox="0 0 320 154" preserveAspectRatio="none" className="sunpath-bg-svg" aria-hidden="true">
+              <defs>
+                <linearGradient id="daySkyArc" x1="0" y1="0" x2="1" y2="0.4">
+                  <stop offset="0%" stopColor="#60a5fa" stopOpacity="0.65" />
+                  <stop offset="48%" stopColor="#fde68a" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="#4c1d95" stopOpacity="0.82" />
+                </linearGradient>
+                <radialGradient id="sunOrbGlow" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#fffbeb" stopOpacity="1" />
+                  <stop offset="45%" stopColor="#fde047" stopOpacity="0.6" />
+                  <stop offset="100%" stopColor="#fde047" stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              <rect width="320" height="154" fill="url(#daySkyArc)" rx="14" />
+              {/* Rolling green hills at bottom */}
+              <path d="M 0 124 Q 90 108 180 122 T 320 116 L 320 154 L 0 154 Z" fill="#15803d" opacity="0.65" />
+              <path d="M 0 132 Q 110 120 220 134 T 320 128 L 320 154 L 0 154 Z" fill="#16a34a" opacity="0.82" />
+              {/* Vertical meridian guide line at sun position */}
+              <line
+                x1={(sunPt.xPct / 100) * 320}
+                y1={(sunPt.yPct / 100) * 154}
+                x2={(sunPt.xPct / 100) * 320}
+                y2="136"
+                stroke="rgba(255,255,255,0.68)"
+                strokeWidth="1.2"
+                strokeDasharray="3 3"
+              />
+              {/* Glowing Sun/Moon Orb */}
+              <circle cx={(sunPt.xPct / 100) * 320} cy={(sunPt.yPct / 100) * 154} r="18" fill="url(#sunOrbGlow)" />
+              <circle cx={(sunPt.xPct / 100) * 320} cy={(sunPt.yPct / 100) * 154} r="6.5" fill="#fef08a" />
+            </svg>
+
+            {/* Floating Schedule Cards on the Sky */}
+            <div className="sunpath-events-overlay">
+              {blocks.slice(0, 3).map((b, i) => (
+                <div
+                  key={b.id}
+                  className="sunpath-chip"
+                  style={{
+                    top: `${12 + i * 25}%`,
+                    insetInlineStart: `${Math.min(44, Math.max(5, 5 + ((b.startMin - 480) / 840) * 40))}%`,
+                    borderColor: `${b.color}66`,
+                  }}
+                >
+                  <i className="chip-dot" style={{ background: b.color }} />
+                  <div style={{ minWidth: 0 }}>
+                    <b className="ell">{b.title}</b>
+                    <small className="num">{fa(formatMinutesRange(b.startMin, b.durationMin))}</small>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="sunpath-hours-bar num" aria-hidden="true">
+              <span>۰۹:۰۰</span>
+              <span>۱۲:۰۰</span>
+              <span>۱۵:۰۰</span>
+              <span>۱۸:۰۰</span>
+              <span>۲۱:۰۰</span>
+            </div>
           </div>
         </div>
       </div>
@@ -1890,45 +1533,79 @@ export function DailyScheduleWidget({ onOpenTasks }: { onOpenTasks?: () => void 
 }
 
 /* ========================================================
-   6. Polaroid Vision Board Widget (Matches Video 00:13)
+   Polaroid Vision Board (Real Artwork Photos + Washi Tape)
    ======================================================== */
 export function VisionBoardWidget({ onOpenSection }: { onOpenSection?: (sec: string) => void }) {
   const polaroids = [
-    { id: 'phd', title: 'PhD Biomedical Sciences 2028', subtitle: 'اروپا / سوئیس — سلول‌های بنیادی', icon: '✈️', color: '#c084fc', sec: 'migration', tape: 'tape-pink' },
-    { id: 'aesthetic', title: 'کلینیک و آکادمی پوست و زیبایی', subtitle: 'پزشک زیبایی مستقل و ماهر', icon: '💉', color: '#f472b6', sec: 'aesthetic', tape: 'tape-gold' },
-    { id: 'travel', title: 'اسپانیایی، سفر و هنر', subtitle: 'IELTS 7.5 + مکالمه اسپانیایی', icon: '🗣️', color: '#38bdf8', sec: 'languages', tape: 'tape-blue' },
-    { id: 'fitness', title: 'تندرستی و وزن ایده‌آل ۶۶kg', subtitle: 'پوست شاداب، انرژی بالا و آرامش', icon: '🧘‍♀️', color: '#34d399', sec: 'health', tape: 'tape-green' },
+    {
+      id: 'phd',
+      title: 'PhD Biomedical Sciences 2028',
+      subtitle: 'اروپا / سوئیس — سلول‌های بنیادی',
+      img: ZONE_ART.moon.src,
+      Icon: Plane,
+      color: '#c084fc',
+      sec: 'migration',
+      tape: 'tape-pink',
+    },
+    {
+      id: 'aesthetic',
+      title: 'کلینیک و آکادمی پوست و زیبایی',
+      subtitle: 'پزشک زیبایی مستقل و ماهر',
+      img: ZONE_ART.vanity.src,
+      Icon: Sparkles,
+      color: '#f472b6',
+      sec: 'aesthetic',
+      tape: 'tape-gold',
+    },
+    {
+      id: 'travel',
+      title: 'اسپانیایی، سفر و پژوهش',
+      subtitle: 'IELTS 7.5 + مکالمه اسپانیایی',
+      img: ZONE_ART.study.src,
+      Icon: Languages,
+      color: '#38bdf8',
+      sec: 'languages',
+      tape: 'tape-blue',
+    },
+    {
+      id: 'fitness',
+      title: 'تندرستی و وزن ایده‌آل ۶۶kg',
+      subtitle: 'پوست شاداب، انرژی بالا و آرامش',
+      img: ART.orchardGrove,
+      Icon: HeartPulse,
+      color: '#34d399',
+      sec: 'health',
+      tape: 'tape-green',
+    },
   ]
 
   return (
     <div className="glass vision-board-card">
       <div className="row between" style={{ marginBottom: 10 }}>
         <div>
-          <b className="card-kicker">تابلوی الهام و چشم‌انداز (Vision Board)</b>
-          <small style={{ display: 'block' }}>تصویر زندگی ایده‌آل رویا جان در افق ۲۰۲۶–۲۰۲۸</small>
+          <b className="card-kicker">تابلوی الهام و چشم‌انداز</b>
+          <small style={{ display: 'block' }}>تصویر زندگی ایده‌آل رویا در افق ۲۰۲۶–۲۰۲۸</small>
         </div>
-        <span className="vision-badge">✨ رویاهای ۲۰۲۸</span>
+        <span className="num gold" style={{ fontSize: 12, fontWeight: 700 }}>۲۰۲۸</span>
       </div>
 
       <div className="polaroid-grid">
-        {polaroids.map(p => (
-          <div
-            key={p.id}
-            className={`polaroid-card ${p.tape}`}
-            onClick={() => onOpenSection?.(p.sec)}
-          >
+        {polaroids.map(({ id, title, subtitle, img, Icon, color, sec, tape }) => (
+          <button key={id} type="button" className={`polaroid-card ${tape}`} onClick={() => onOpenSection?.(sec)}>
             <div className="washi-tape-strip" />
-            <div className="polaroid-image-area" style={{ background: `linear-gradient(135deg, ${p.color}22, rgba(255,255,255,0.06))` }}>
-              <span className="polaroid-big-icon">{p.icon}</span>
+            <div className="polaroid-image-area">
+              <img src={img} alt="" className="polaroid-photo" referrerPolicy="no-referrer" />
+              <span className="polaroid-corner-ic" style={{ background: color }}>
+                <Icon size={13} color="#fff" />
+              </span>
             </div>
             <div className="polaroid-caption">
-              <b className="ell">{p.title}</b>
-              <small className="ell">{p.subtitle}</small>
+              <b className="ell">{title}</b>
+              <small className="ell">{subtitle}</small>
             </div>
-          </div>
+          </button>
         ))}
       </div>
     </div>
   )
 }
-

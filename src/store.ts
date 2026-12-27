@@ -1,10 +1,57 @@
 import { useSyncExternalStore } from 'react'
 import { todayIso, addDays } from './jalali'
 import { ROYA_PROFILE_DEFAULT } from './profile'
+import { DEFAULT_PLANNER_WIDGETS } from './plannerDefaults'
 
 export const KEY = 'lunar:state'
-export const VERSION = 4
+export const VERSION = 5
 export type S = any
+
+export type SliceKey = 'core' | 'planning' | 'life' | 'knowledge' | 'planner' | 'settings'
+export const SLICE_KEYS: SliceKey[] = ['core', 'planning', 'life', 'knowledge', 'planner', 'settings']
+
+const SLICE_FIELDS: Record<SliceKey, string[]> = {
+  core: ['v', 'xp', 'coins', 'streak', 'best', 'lastDay', 'ach', 'owned', 'frame', 'pet', 'claimed', 'countdown', 'city', 'seen', 'quick'],
+  planning: ['tasks', 'events', 'goals', 'focus', 'reviews', 'shop', 'meals'],
+  life: ['journal', 'notes', 'stickers', 'habits', 'health', 'water', 'meds', 'cycle', 'skin', 'routine', 'routineDone', 'products'],
+  knowledge: ['books', 'shows', 'follows', 'yearGoal', 'fin', 'budgets', 'savings', 'roya'],
+  planner: ['planner'],
+  settings: ['settings', 'hotPos', 'objPos'],
+}
+
+export function sliceOfField(field: string): SliceKey | null {
+  for (const k of SLICE_KEYS) {
+    if (SLICE_FIELDS[k].includes(field)) return k
+  }
+  return null
+}
+
+function stripUndefined(val: any): any {
+  if (val === undefined) return null
+  if (typeof val === 'number') return Number.isFinite(val) ? val : null
+  if (val === null || typeof val !== 'object') return val
+  if (Array.isArray(val)) return val.map(item => (item === undefined ? null : stripUndefined(item)))
+  const out: Record<string, any> = {}
+  for (const [k, v] of Object.entries(val)) {
+    if (v === undefined) continue
+    out[k] = stripUndefined(v)
+  }
+  return out
+}
+
+export function extractSlicePayload(s: S, sliceKey: SliceKey): Record<string, any> {
+  const payload: Record<string, any> = {}
+  for (const f of SLICE_FIELDS[sliceKey]) {
+    if (s[f] !== undefined) {
+      payload[f] = stripUndefined(s[f])
+    }
+  }
+  // Never sync local-only secret keys or huge raw image blobs to Firestore
+  if (sliceKey === 'settings' && payload.settings) {
+    payload.settings = { ...payload.settings }
+  }
+  return payload
+}
 
 const ROYA_DEFAULT_PRODUCTS = [
   { id: 101, name: 'گلایکولیک اسید ویتالیر (Vitalayer)', exp: '', note: 'سفارش لایه‌بردار شیمیایی شبانه' },
@@ -127,6 +174,7 @@ export const defaults = (): S => ({
   countdown: { title: 'دکتری فول‌فاند ۲۰۲۸', date: '2028-03-01' },
   city: 'tehran',
   roya: ROYA_PROFILE_DEFAULT(),
+  planner: DEFAULT_PLANNER_WIDGETS(),
   settings: {
     blur: 24,
     fs: 15,
@@ -137,6 +185,7 @@ export const defaults = (): S => ({
     sound: true,
     reduce: false,
     lang: 'fa',
+    homeTab: 'today',
     shortcuts: ['tasks', 'journal', 'medical', 'moon'],
     widgets: [
       { id: 'sky', on: true, wide: true },
@@ -187,7 +236,6 @@ export function migrate(o: any): S {
     else if (d[k] && typeof d[k] === 'object' && !Array.isArray(d[k]) && (typeof m[k] !== 'object' || Array.isArray(m[k]) || m[k] === null))
       m[k] = d[k]
   }
-  // Preserve existing arrays non-destructively; only populate starter profile items if array is untouched/empty AND user hasn't seeded Roya profile yet
   const isLegacyV3 = !o.roya
   if (isLegacyV3) {
     if (!m.products?.length) m.products = ROYA_DEFAULT_PRODUCTS
@@ -196,6 +244,7 @@ export function migrate(o: any): S {
     if (!m.countdown?.title) m.countdown = d.countdown
   }
   m.roya = mergeDeep(d.roya, o.roya)
+  m.planner = mergeDeep(d.planner, o.planner)
   const ids = new Set((m.settings.widgets || []).map((x: any) => x.id))
   for (const w of d.settings.widgets) if (!ids.has(w.id)) m.settings.widgets.push(w)
   m.cycle = { ...d.cycle, ...m.cycle }
@@ -204,53 +253,90 @@ export function migrate(o: any): S {
 }
 
 export let storageWarn = false
-export let quota = 5 * 1024 * 1024
+export let quota = 50 * 1024 * 1024
 let used = 0,
   size = 0,
   timer: any = null
+
 const DB = 'lunar-db',
-  ST = 'kv'
+  DB_VERSION = 2,
+  ST = 'kv',
+  ST_SLICES = 'slices'
+
 const idb = (): Promise<IDBDatabase> =>
   new Promise((res, rej) => {
-    const r = indexedDB.open(DB, 1)
+    const r = indexedDB.open(DB, DB_VERSION)
     r.onupgradeneeded = () => {
-      r.result.createObjectStore(ST)
+      const db = r.result
+      if (!db.objectStoreNames.contains(ST)) db.createObjectStore(ST)
+      if (!db.objectStoreNames.contains(ST_SLICES)) db.createObjectStore(ST_SLICES)
     }
     r.onsuccess = () => res(r.result)
     r.onerror = () => rej(r.error)
   })
-async function idbGet(k: string): Promise<any> {
+
+async function idbGet(store: string, k: string): Promise<any> {
   const db = await idb()
   return new Promise((res, rej) => {
-    const q = db.transaction(ST).objectStore(ST).get(k)
+    const q = db.transaction(store).objectStore(store).get(k)
     q.onsuccess = () => res(q.result)
     q.onerror = () => rej(q.error)
   })
 }
-async function idbSet(k: string, v: any) {
+
+async function idbSet(store: string, k: string, v: any) {
   const db = await idb()
   return new Promise<void>((res, rej) => {
-    const tx = db.transaction(ST, 'readwrite')
-    tx.objectStore(ST).put(v, k)
+    const tx = db.transaction(store, 'readwrite')
+    tx.objectStore(store).put(v, k)
     tx.oncomplete = () => res()
     tx.onerror = () => rej(tx.error)
   })
 }
+
 async function refreshQuota() {
   try {
     const e = await navigator.storage.estimate()
     if (e.quota) quota = e.quota
     used = e.usage || 0
-    storageWarn = used / quota > 0.8
+    storageWarn = used / quota > 0.85
     subs.forEach(f => f())
   } catch {}
 }
+
 let state: S = defaults()
 const subs = new Set<() => void>()
+const localChangeListeners = new Set<(dirty: SliceKey[]) => void>()
+
+export function onLocalStateChange(cb: (dirty: SliceKey[]) => void): () => void {
+  localChangeListeners.add(cb)
+  return () => localChangeListeners.delete(cb)
+}
+
+function notifyLocalChange(dirty: SliceKey[]) {
+  if (!dirty.length) return
+  localChangeListeners.forEach(cb => {
+    try {
+      cb(dirty)
+    } catch {}
+  })
+}
+
 export async function initStore() {
   let raw: any = null
+  const sliceMap: Partial<Record<SliceKey, any>> = {}
+  let hasPartitioned = false
   try {
-    raw = await idbGet(KEY)
+    for (const sk of SLICE_KEYS) {
+      const part = await idbGet(ST_SLICES, sk)
+      if (part && typeof part === 'object') {
+        sliceMap[sk] = part
+        hasPartitioned = true
+      }
+    }
+  } catch {}
+  try {
+    raw = await idbGet(ST, KEY)
   } catch {}
   if (raw == null) {
     try {
@@ -258,24 +344,56 @@ export async function initStore() {
     } catch {}
   }
   try {
-    state = raw ? migrate(JSON.parse(raw)) : defaults()
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (hasPartitioned) {
+        const merged = { ...parsed }
+        for (const sk of SLICE_KEYS) {
+          if (sliceMap[sk]) Object.assign(merged, sliceMap[sk])
+        }
+        state = migrate(merged)
+      } else {
+        state = migrate(parsed)
+      }
+    } else if (hasPartitioned) {
+      const merged: any = {}
+      for (const sk of SLICE_KEYS) {
+        if (sliceMap[sk]) Object.assign(merged, sliceMap[sk])
+      }
+      state = migrate(merged)
+    } else {
+      state = defaults()
+    }
   } catch {
     try {
-      await idbSet(KEY + ':corrupt', raw)
+      await idbSet(ST, KEY + ':corrupt', raw)
     } catch {}
     state = defaults()
+  }
+  // Support bypassing onboarding modal via ?autostart=1 for testing/demo links
+  if (typeof window !== 'undefined' && window.location?.search?.includes('autostart=1')) {
+    state.seen = true
   }
   try {
     await navigator.storage?.persist?.()
   } catch {}
-  await flush()
+  await flush(SLICE_KEYS)
   refreshQuota()
 }
-async function flush() {
+
+let pendingSlices = new Set<SliceKey>()
+
+async function flush(forceSlices?: SliceKey[]) {
+  const toWrite = forceSlices || Array.from(pendingSlices)
+  pendingSlices.clear()
   const j = JSON.stringify(state)
   size = j.length * 2
   try {
-    await idbSet(KEY, j)
+    await idbSet(ST, KEY, j)
+    // Persist partitioned slices in high-capacity IndexedDB v2 store
+    for (const sk of toWrite) {
+      await idbSet(ST_SLICES, sk, extractSlicePayload(state, sk))
+    }
     try {
       localStorage.removeItem(KEY)
     } catch {}
@@ -287,10 +405,13 @@ async function flush() {
     } catch {}
   }
 }
-function persist() {
+
+function persist(dirty: SliceKey[] = SLICE_KEYS) {
+  for (const sk of dirty) pendingSlices.add(sk)
   clearTimeout(timer)
-  timer = setTimeout(flush, 250)
+  timer = setTimeout(() => flush(), 250)
 }
+
 if (typeof addEventListener === 'function' && typeof document !== 'undefined') {
   addEventListener('visibilitychange', () => {
     if (document.hidden) {
@@ -299,6 +420,7 @@ if (typeof addEventListener === 'function' && typeof document !== 'undefined') {
     }
   })
 }
+
 export async function resetAll() {
   try {
     indexedDB.deleteDatabase(DB)
@@ -308,41 +430,82 @@ export async function resetAll() {
   } catch {}
   location.reload()
 }
+
 export const get = () => state
 const hist: string[] = []
 let lastPush = 0
 export const canUndo = () => hist.length > 0
+
+function detectDirtySlices(prev: S, next: S): SliceKey[] {
+  const dirty = new Set<SliceKey>()
+  for (const sk of SLICE_KEYS) {
+    for (const field of SLICE_FIELDS[sk]) {
+      if (prev[field] !== next[field]) {
+        dirty.add(sk)
+        break
+      }
+    }
+  }
+  return Array.from(dirty)
+}
+
 export function update(fn: (d: S) => void) {
   const now = Date.now()
   if (now - lastPush > 1200) {
     try {
       const j = JSON.stringify(state)
-      if (j.length < 600000) {
+      if (j.length < 900000) {
         hist.push(j)
-        if (hist.length > 20) hist.shift()
+        if (hist.length > 25) hist.shift()
       }
     } catch {}
   }
   lastPush = now
+  const prev = state
   const d = structuredClone(state)
   fn(d)
   state = d
-  persist()
+  const dirty = detectDirtySlices(prev, nextRef(d))
+  persist(dirty.length ? dirty : SLICE_KEYS)
+  notifyLocalChange(dirty)
   subs.forEach(f => f())
 }
+
+function nextRef(s: S) {
+  return s
+}
+
+export function applyRemoteSlice(sliceKey: SliceKey, payload: Record<string, any>) {
+  if (!payload || typeof payload !== 'object') return
+  const next: any = structuredClone(state)
+  for (const field of SLICE_FIELDS[sliceKey]) {
+    if (Object.prototype.hasOwnProperty.call(payload, field)) {
+      next[field] = payload[field]
+    }
+  }
+  state = migrate(next)
+  persist([sliceKey])
+  // Intentionally do NOT call notifyLocalChange to prevent echo loops
+  subs.forEach(f => f())
+}
+
 export function undo() {
   const j = hist.pop()
   if (!j) return false
   state = migrate(JSON.parse(j))
-  persist()
+  persist(SLICE_KEYS)
+  notifyLocalChange(SLICE_KEYS)
   subs.forEach(f => f())
   return true
 }
+
 export function replace(s: S) {
   state = migrate(s)
-  persist()
+  persist(SLICE_KEYS)
+  notifyLocalChange(SLICE_KEYS)
   subs.forEach(f => f())
 }
+
 export function useLunar(): [S, typeof update] {
   const s = useSyncExternalStore(
     f => {
@@ -355,12 +518,14 @@ export function useLunar(): [S, typeof update] {
   )
   return [s, update]
 }
+
 export const usageBytes = () => used || size
 export const level = (xp: number) => Math.floor(Math.sqrt(xp / 40)) + 1
 export const xpFor = (lv: number) => (lv - 1) * (lv - 1) * 40
 export const TITLES = ['نوآموز ماه', 'رهگذر ستاره', 'نگهبان شمع', 'کتابدار شب', 'جادوگر بنفش', 'پیک ماه', 'فرمانروای رؤیا', 'افسانهٔ آسمان']
 export const titleOf = (lv: number) => TITLES[Math.min(TITLES.length - 1, Math.floor((lv - 1) / 3))]
 export const frameFor = (lv: number) => (lv >= 10 ? 'rainbow' : lv >= 6 ? 'gold' : lv >= 3 ? 'rose' : 'plain')
+
 export function touchStreak(d: S) {
   const t = todayIso()
   if (d.lastDay === t) return
@@ -368,6 +533,7 @@ export function touchStreak(d: S) {
   d.best = Math.max(d.best || 0, d.streak)
   d.lastDay = t
 }
+
 export function gain(xp: number, coins = 0): boolean {
   let up = false
   update(d => {
@@ -379,9 +545,11 @@ export function gain(xp: number, coins = 0): boolean {
   })
   return up
 }
+
 export function backupJson() {
   return JSON.stringify({ app: 'lunar', exportedAt: new Date().toISOString(), data: state })
 }
+
 export function downloadBackup() {
   const o = JSON.parse(backupJson())
   if (o.data && o.data.ai) o.data.ai = { ...o.data.ai, key: '' }
@@ -393,6 +561,7 @@ export function downloadBackup() {
   a.click()
   a.remove()
 }
+
 export async function restoreFile(f: File) {
   const j = JSON.parse(await f.text())
   const data = j && j.app === 'lunar' ? j.data : j

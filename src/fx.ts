@@ -74,3 +74,24 @@ export function installTouchFx(){
     const s=document.createElement('span');s.className='trail';s.style.cssText=`left:${e.clientX}px;top:${e.clientY}px`
     document.body.appendChild(s);setTimeout(()=>s.remove(),700)},{passive:true})
 }
+
+export interface ToastNotice {
+  title: string
+  subtitle?: string
+  tone?: 'xp' | 'trophy' | 'info'
+}
+
+const toastListeners = new Set<(notice: ToastNotice) => void>()
+
+export function subscribeToast(fn: (notice: ToastNotice) => void): () => void {
+  toastListeners.add(fn)
+  return () => toastListeners.delete(fn)
+}
+
+export function emitToast(title: string, subtitle?: string, tone: 'xp' | 'trophy' | 'info' = 'xp') {
+  toastListeners.forEach(fn => {
+    try {
+      fn({ title, subtitle, tone })
+    } catch {}
+  })
+}
