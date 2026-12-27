@@ -27,6 +27,9 @@ import {
   Bell,
   Undo2,
   NotebookPen,
+  Pencil,
+  ListChecks,
+  X,
 } from 'lucide-react'
 import { useLunar, gain } from './store'
 import { fa, todayIso } from './jalali'
@@ -41,6 +44,7 @@ import {
   formatTimerMmSs,
   SavingsJar,
   UpcomingBill,
+  DailyCheckListGroup,
 } from './plannerDefaults'
 
 function getPlanner(s: any): PlannerWidgetsState {
@@ -266,6 +270,11 @@ export function TravelPackingCardsWidget() {
   const [flippedIds, setFlippedIds] = useState<Record<string, boolean>>({})
   const [newLuggageItem, setNewLuggageItem] = useState('')
   const [activeAddId, setActiveAddId] = useState<string | null>(null)
+  const [addingTrip, setAddingTrip] = useState(false)
+  const [tripDest, setTripDest] = useState('')
+  const [tripDate, setTripDate] = useState('')
+  const [tripDays, setTripDays] = useState('21')
+  const [tripTheme, setTripTheme] = useState<'coast' | 'rose' | 'alpine' | 'city'>('alpine')
 
   const flipCard = (id: string) => {
     sfx.page()
@@ -302,6 +311,47 @@ export function TravelPackingCardsWidget() {
     sfx.tap()
   }
 
+  const removeLuggageItem = (tripId: string, itemId: number, e: any) => {
+    e.stopPropagation()
+    up(d => {
+      const tr = d.planner.travelCards.find((x: any) => x.id === tripId)
+      if (tr) tr.luggage = tr.luggage.filter((l: any) => l.id !== itemId)
+    })
+    sfx.tap()
+  }
+
+  const addTrip = (e: any) => {
+    e.preventDefault()
+    if (!tripDest.trim()) return
+    up(d => {
+      d.planner.travelCards.push({
+        id: `trip-${Date.now()}`,
+        destination: tripDest.trim(),
+        date: tripDate.trim() || 'به‌زودی',
+        daysLeft: Math.max(1, parseInt(tripDays, 10) || 14),
+        theme: tripTheme,
+        luggage: [
+          { id: Date.now() + 1, item: 'مدارک شناسایی و بلیت', packed: false },
+          { id: Date.now() + 2, item: 'شارژر و پاوربانک', packed: false },
+        ],
+      })
+    })
+    setTripDest('')
+    setTripDate('')
+    setTripDays('21')
+    setAddingTrip(false)
+    sfx.done()
+    gain(5)
+  }
+
+  const removeTrip = (tripId: string) => {
+    if (trips.length <= 1) return
+    up(d => {
+      d.planner.travelCards = d.planner.travelCards.filter((x: any) => x.id !== tripId)
+    })
+    sfx.tap()
+  }
+
   return (
     <section className="glass vcard travel-packing-card">
       <div className="vcard-head">
@@ -313,7 +363,33 @@ export function TravelPackingCardsWidget() {
           <h3 className="vcard-title">کارت‌های چمدان هوشمند</h3>
           <small style={{ opacity: 0.78 }}>روی هر کارت بزن تا فهرست وسایل باز شود</small>
         </div>
+        <button type="button" className="btn sm ghost" onClick={() => setAddingTrip(a => !a)}>
+          <Plus size={14} />
+          <span>سفر جدید</span>
+        </button>
       </div>
+
+      {addingTrip && (
+        <form onSubmit={addTrip} className="inline-add-box" style={{ marginBottom: 10 }}>
+          <input className="inp sm" placeholder="مقصد سفر یا رویداد…" value={tripDest} onChange={e => setTripDest(e.target.value)} autoFocus />
+          <input className="inp sm" placeholder="تاریخ (مثلاً ۱۵ فروردین)" value={tripDate} onChange={e => setTripDate(e.target.value)} />
+          <input className="inp sm num" type="number" min="1" placeholder="روز مانده" value={tripDays} onChange={e => setTripDays(e.target.value)} />
+          <div className="row" style={{ gap: 5 }}>
+            {(['coast', 'rose', 'alpine', 'city'] as const).map(th => (
+              <button
+                key={th}
+                type="button"
+                className={'chip sm' + (tripTheme === th ? ' on' : '')}
+                onClick={() => setTripTheme(th)}
+                style={{ background: TRAVEL_THEMES[th].bg, color: '#fff' }}
+              >
+                {th === 'coast' ? 'ساحل' : th === 'rose' ? 'رویداد' : th === 'alpine' ? 'کوه' : 'شهر'}
+              </button>
+            ))}
+          </div>
+          <button type="submit" className="btn sm">ذخیره سفر</button>
+        </form>
+      )}
 
       <div className="travel-cards-grid">
         {trips.map(trip => {
@@ -348,31 +424,49 @@ export function TravelPackingCardsWidget() {
 
                 <div className="card-back" onClick={e => e.stopPropagation()}>
                   <div className="row between back-header">
-                    <div className="grow">
+                    <div className="grow" style={{ minWidth: 0 }}>
                       <b className="ell">{trip.destination}</b>
                       <small className="num" style={{ display: 'block', opacity: 0.78 }}>
-                        {fa(packedCount)} از {fa(total)} آماده
+                        {fa(packedCount)} از {fa(total)} آماده ({fa(pct)}٪)
                       </small>
                     </div>
-                    <button type="button" className="iconbtn sm" onClick={() => flipCard(trip.id)}>
-                      <RotateCcw size={13} />
-                      <span>برگشت</span>
-                    </button>
+                    <div className="row" style={{ gap: 4 }}>
+                      {trips.length > 1 && (
+                        <button type="button" className="iconbtn sm" onClick={() => removeTrip(trip.id)} title="حذف سفر" aria-label={`حذف ${trip.destination}`}>
+                          <Trash2 size={12} />
+                        </button>
+                      )}
+                      <button type="button" className="iconbtn sm" onClick={() => flipCard(trip.id)}>
+                        <RotateCcw size={13} />
+                        <span>برگشت</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="luggage-list">
                     {trip.luggage.map(item => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        className={'luggage-row' + (item.packed ? ' packed' : '')}
-                        onClick={e => toggleLuggage(trip.id, item.id, e)}
-                      >
-                        <span className={'tick sm' + (item.packed ? ' on' : '')}>
-                          {item.packed && <Check size={11} strokeWidth={3} />}
-                        </span>
-                        <span className="luggage-text ell grow">{item.item}</span>
-                      </button>
+                      <div key={item.id} className={'luggage-row' + (item.packed ? ' packed' : '')}>
+                        <button
+                          type="button"
+                          className="row grow"
+                          style={{ gap: 8, background: 'none', border: 'none', padding: 0, minHeight: 'unset', textAlign: 'right', color: 'inherit' }}
+                          onClick={e => toggleLuggage(trip.id, item.id, e)}
+                        >
+                          <span className={'tick sm' + (item.packed ? ' on' : '')}>
+                            {item.packed && <Check size={11} strokeWidth={3} />}
+                          </span>
+                          <span className="luggage-text ell grow">{item.item}</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="x"
+                          style={{ padding: 2 }}
+                          onClick={e => removeLuggageItem(trip.id, item.id, e)}
+                          aria-label={`حذف ${item.item}`}
+                        >
+                          <X size={11} />
+                        </button>
+                      </div>
                     ))}
                   </div>
 
@@ -416,9 +510,67 @@ export function EmergencyPiggyBankWidget({ onOpenFinance }: { onOpenFinance?: ()
   const bills: UpcomingBill[] = p.upcomingBills?.length ? p.upcomingBills : def.upcomingBills
   const [selectedJarId, setSelectedJarId] = useState<string>(jars[0]?.id || 'emergency')
   const [droppingJarId, setDroppingJarId] = useState<string | null>(null)
+  const [editingJar, setEditingJar] = useState(false)
+  const [editTitle, setEditTitle] = useState('')
+  const [editTarget, setEditTarget] = useState('')
+  const [editWeekly, setEditWeekly] = useState('')
+  const [addingBill, setAddingBill] = useState(false)
+  const [billTitle, setBillTitle] = useState('')
+  const [billAmount, setBillAmount] = useState('')
+  const [billDays, setBillDays] = useState('5')
 
   const activeJar = jars.find(j => j.id === selectedJarId) || jars[0]
   const activePct = Math.min(120, Math.round((activeJar.saved / Math.max(1, activeJar.target)) * 100))
+
+  const startEditJar = () => {
+    setEditTitle(activeJar.title)
+    setEditTarget(String(Math.round(activeJar.target / 1000000)))
+    setEditWeekly(String(Math.round((activeJar.weeklyTarget || 1000000) / 1000)))
+    setEditingJar(e => !e)
+  }
+
+  const saveJarEdit = (e: any) => {
+    e.preventDefault()
+    up(d => {
+      const tj = d.planner.savingsJars?.find((x: any) => x.id === activeJar.id)
+      if (!tj) return
+      if (editTitle.trim()) tj.title = editTitle.trim()
+      const tm = parseFloat(editTarget)
+      if (Number.isFinite(tm) && tm > 0) tj.target = Math.round(tm * 1000000)
+      const wk = parseFloat(editWeekly)
+      if (Number.isFinite(wk) && wk > 0) tj.weeklyTarget = Math.round(wk * 1000)
+    })
+    setEditingJar(false)
+    sfx.tap()
+  }
+
+  const addBill = (e: any) => {
+    e.preventDefault()
+    if (!billTitle.trim()) return
+    const amt = Math.max(10000, (parseInt(billAmount, 10) || 300) * 1000)
+    up(d => {
+      if (!Array.isArray(d.planner.upcomingBills)) d.planner.upcomingBills = []
+      d.planner.upcomingBills.push({
+        id: Date.now(),
+        title: billTitle.trim(),
+        amount: amt,
+        dueDays: Math.max(1, parseInt(billDays, 10) || 5),
+        paid: false,
+      })
+    })
+    setBillTitle('')
+    setBillAmount('')
+    setBillDays('5')
+    setAddingBill(false)
+    sfx.tap()
+  }
+
+  const removeBill = (billId: number) => {
+    up(d => {
+      d.planner.upcomingBills = (d.planner.upcomingBills || []).filter((x: any) => x.id !== billId)
+    })
+    sfx.tap()
+  }
 
   const depositToJar = (jarId: string, amount: number, e: any) => {
     const cur = jars.find(j => j.id === jarId) || activeJar
@@ -524,6 +676,7 @@ export function EmergencyPiggyBankWidget({ onOpenFinance }: { onOpenFinance?: ()
               style={{ ['--jar-c' as any]: jar.color }}
               onClick={() => {
                 setSelectedJarId(jar.id)
+                setEditingJar(false)
                 sfx.tap()
               }}
             >
@@ -553,6 +706,7 @@ export function EmergencyPiggyBankWidget({ onOpenFinance }: { onOpenFinance?: ()
                   <strong>{fa((jar.saved / 1000000).toFixed(1))}M</strong>
                   <small>از {fa((jar.target / 1000000).toFixed(1))}M</small>
                   <span className="jar-deadline">{fa(jar.daysLeft)} روز مانده</span>
+                  <span className="jar-weekly-rate">+{fa(Math.round((jar.weeklyTarget || 1000000) / 1000))}k / هفته</span>
                 </div>
               </div>
             </div>
@@ -569,13 +723,28 @@ export function EmergencyPiggyBankWidget({ onOpenFinance }: { onOpenFinance?: ()
               {fa(activeJar.saved.toLocaleString('fa-IR'))} از {fa(activeJar.target.toLocaleString('fa-IR'))} تومان ({fa(activePct)}٪)
             </small>
           </div>
-          {activeJar.lastDeposit ? (
-            <button type="button" className="btn sm ghost" onClick={undoLastDeposit} title="برگرداندن آخرین واریز">
-              <Undo2 size={13} />
-              <span>بازگشت</span>
+          <div className="row" style={{ gap: 6 }}>
+            {activeJar.lastDeposit ? (
+              <button type="button" className="btn sm ghost" onClick={undoLastDeposit} title="برگرداندن آخرین واریز">
+                <Undo2 size={13} />
+                <span>بازگشت</span>
+              </button>
+            ) : null}
+            <button type="button" className="btn sm ghost" onClick={startEditJar} title="ویرایش هدف شیشه">
+              <Pencil size={13} />
+              <span>ویرایش</span>
             </button>
-          ) : null}
+          </div>
         </div>
+
+        {editingJar && (
+          <form onSubmit={saveJarEdit} className="inline-add-box" style={{ marginBottom: 10 }}>
+            <input className="inp sm" placeholder="نام شیشه" value={editTitle} onChange={e => setEditTitle(e.target.value)} />
+            <input className="inp sm num" type="number" step="0.5" placeholder="هدف (میلیون)" value={editTarget} onChange={e => setEditTarget(e.target.value)} />
+            <input className="inp sm num" type="number" step="50" placeholder="هفتگی (هزار ت)" value={editWeekly} onChange={e => setEditWeekly(e.target.value)} />
+            <button type="submit" className="btn sm">ذخیره</button>
+          </form>
+        )}
 
         <div className="piggy-deposit-buttons">
           {[
@@ -597,10 +766,25 @@ export function EmergencyPiggyBankWidget({ onOpenFinance }: { onOpenFinance?: ()
             <Bell size={13} />
             <span>پرداخت‌های پیش‌رو</span>
           </span>
-          <small className="num" style={{ opacity: 0.78 }}>
-            {pendingBillsCount === 0 ? 'همه تسویه شد' : `${fa(pendingBillsCount)} مورد در انتظار`}
-          </small>
+          <div className="row" style={{ gap: 8 }}>
+            <small className="num" style={{ opacity: 0.78 }}>
+              {pendingBillsCount === 0 ? 'همه تسویه شد' : `${fa(pendingBillsCount)} مورد در انتظار`}
+            </small>
+            <button type="button" className="btn sm ghost" onClick={() => setAddingBill(a => !a)}>
+              <Plus size={12} />
+              <span>پرداخت</span>
+            </button>
+          </div>
         </div>
+
+        {addingBill && (
+          <form onSubmit={addBill} className="inline-add-box" style={{ marginBottom: 8 }}>
+            <input className="inp sm" placeholder="عنوان قبض یا هزینه…" value={billTitle} onChange={e => setBillTitle(e.target.value)} autoFocus />
+            <input className="inp sm num" type="number" placeholder="مبلغ (هزار تومان)" value={billAmount} onChange={e => setBillAmount(e.target.value)} />
+            <input className="inp sm num" type="number" min="1" placeholder="روز تا سررسید" value={billDays} onChange={e => setBillDays(e.target.value)} />
+            <button type="submit" className="btn sm">افزودن</button>
+          </form>
+        )}
 
         <div className="bills-list">
           {bills.map(bill => (
@@ -620,6 +804,9 @@ export function EmergencyPiggyBankWidget({ onOpenFinance }: { onOpenFinance?: ()
                 </small>
               </div>
               <span className="bill-amount num">{fa(bill.amount.toLocaleString('fa-IR'))} ت</span>
+              <button type="button" className="x" onClick={() => removeBill(bill.id)} aria-label={`حذف ${bill.title}`}>
+                <X size={12} />
+              </button>
             </div>
           ))}
         </div>
@@ -640,6 +827,7 @@ export function ChoresWheelWidget() {
 
   const [rotation, setRotation] = useState(0)
   const [isSpinning, setIsSpinning] = useState(false)
+  const [editing, setEditing] = useState(false)
   const [newChore, setNewChore] = useState('')
 
   const spinWheel = () => {
@@ -682,6 +870,14 @@ export function ChoresWheelWidget() {
     sfx.tap()
   }
 
+  const removeChore = (idx: number) => {
+    if (chores.length <= 2) return
+    up(d => {
+      d.planner.chores.splice(idx, 1)
+    })
+    sfx.tap()
+  }
+
   return (
     <section className="glass vcard chores-wheel-card">
       <div className="vcard-head">
@@ -692,9 +888,15 @@ export function ChoresWheelWidget() {
           </span>
           <h3 className="vcard-title">نوبت کدوم کاره؟</h3>
         </div>
-        <button type="button" className="btn sm" disabled={isSpinning} onClick={spinWheel}>
-          {isSpinning ? 'در حال چرخش…' : 'بچرخون'}
-        </button>
+        <div className="row" style={{ gap: 6 }}>
+          <button type="button" className={'btn sm ghost' + (editing ? ' on' : '')} onClick={() => setEditing(e => !e)}>
+            <Pencil size={13} />
+            <span>ویرایش</span>
+          </button>
+          <button type="button" className="btn sm" disabled={isSpinning} onClick={spinWheel}>
+            {isSpinning ? 'در حال چرخش…' : 'بچرخون'}
+          </button>
+        </div>
       </div>
 
       <div className="wheel-stage-wrap">
@@ -738,16 +940,40 @@ export function ChoresWheelWidget() {
                 </g>
               )
             })}
-            <circle cx="120" cy="120" r="21" fill="#140d2b" stroke="#fbbf24" strokeWidth="3" />
-            <circle cx="120" cy="120" r="8" fill="#fbbf24" />
           </svg>
         </div>
+        {/* Center interactive spin hub overlapping rotated SVG */}
+        <button
+          type="button"
+          className="wheel-center-hub"
+          disabled={isSpinning}
+          onClick={spinWheel}
+          aria-label="چرخاندن گردونه"
+          title="برای چرخش کلیک کن"
+        >
+          <Play size={16} fill="currentColor" />
+        </button>
       </div>
 
       {p.lastChore && (
         <div className="wheel-result-banner">
           <small>انتخاب گردونه:</small>
           <b>{p.lastChore}</b>
+        </div>
+      )}
+
+      {editing && (
+        <div className="wheel-edit-chips">
+          {chores.map((ch, idx) => (
+            <span key={idx} className="wheel-edit-chip" style={{ borderColor: ch.color }}>
+              <span>{ch.text}</span>
+              {chores.length > 2 && (
+                <button type="button" className="x" onClick={() => removeChore(idx)} aria-label={`حذف ${ch.text}`}>
+                  <X size={11} />
+                </button>
+              )}
+            </span>
+          ))}
         </div>
       )}
 
@@ -777,6 +1003,7 @@ export function BirthdayCelebrationWidget() {
   const [name, setName] = useState('')
   const [date, setDate] = useState('')
   const [daysLeft, setDaysLeft] = useState('')
+  const [age, setAge] = useState('')
 
   const lightCandle = (id: number, e: any) => {
     sfx.chime()
@@ -793,6 +1020,7 @@ export function BirthdayCelebrationWidget() {
     e.preventDefault()
     if (!name.trim()) return
     const accents = ['#f472b6', '#38bdf8', '#a78bfa', '#fbbf24', '#34d399']
+    const parsedAge = parseInt(age, 10)
     up(d => {
       d.planner.birthdays.push({
         id: Date.now(),
@@ -801,11 +1029,13 @@ export function BirthdayCelebrationWidget() {
         daysLeft: Math.max(1, parseInt(daysLeft, 10) || 30),
         candlesLit: 1,
         accent: accents[d.planner.birthdays.length % accents.length],
+        ...(Number.isFinite(parsedAge) && parsedAge > 0 ? { age: parsedAge } : {}),
       })
     })
     setName('')
     setDate('')
     setDaysLeft('')
+    setAge('')
     setAdding(false)
     sfx.tap()
   }
@@ -831,6 +1061,7 @@ export function BirthdayCelebrationWidget() {
           <input className="inp sm" placeholder="نام" value={name} onChange={e => setName(e.target.value)} autoFocus />
           <input className="inp sm" placeholder="تاریخ (مثلاً ۱۲ اردیبهشت)" value={date} onChange={e => setDate(e.target.value)} />
           <input className="inp sm num" type="number" min="1" placeholder="روز مانده" value={daysLeft} onChange={e => setDaysLeft(e.target.value)} />
+          <input className="inp sm num" type="number" min="1" placeholder="سن (اختیاری)" value={age} onChange={e => setAge(e.target.value)} />
           <button type="submit" className="btn sm">ذخیره</button>
         </form>
       )}
@@ -858,13 +1089,13 @@ export function BirthdayCelebrationWidget() {
               </div>
               <div className="meta-line">
                 <CalendarHeart size={12} />
-                <span>{b.date}</span>
+                <span>{b.date}{b.age ? ` · تولد ${fa(b.age)} سالگی` : ''}</span>
               </div>
             </div>
             <button
               type="button"
               className="x"
-              aria-label="حذف"
+              aria-label={`حذف تولد ${b.name}`}
               onClick={() => up(d => { d.planner.birthdays = d.planner.birthdays.filter((x: any) => x.id !== b.id) })}
             >
               <Trash2 size={14} />
@@ -877,25 +1108,60 @@ export function BirthdayCelebrationWidget() {
 }
 
 /* ========================================================
-   6. Indoor Plants Watering Care (Persisted)
+   6. Indoor Plants Watering Care (Distinct Botanical SVGs + Creation)
    ======================================================== */
-function PottedPlantSvg({ tone, moisture }: { tone: string; moisture: number }) {
-  const leaf = tone === 'teal' ? '#14b8a6' : tone === 'sage' ? '#34d399' : '#10b981'
-  const dark = tone === 'teal' ? '#0f766e' : tone === 'sage' ? '#059669' : '#047857'
+function PottedPlantSvg({ tone, moisture, kind }: { tone: string; moisture: number; kind?: string }) {
+  const leaf = tone === 'teal' ? '#14b8a6' : tone === 'sage' ? '#4ade80' : '#10b981'
+  const dark = tone === 'teal' ? '#0f766e' : tone === 'sage' ? '#15803d' : '#047857'
   const lift = moisture >= 60 ? 0 : 2
+  const resolvedKind = kind || (tone === 'sage' ? 'cactus' : tone === 'teal' ? 'pothos' : 'monstera')
+
   return (
-    <svg viewBox="0 0 60 66" className="plant-svg" aria-hidden="true">
+    <svg viewBox="0 0 64 70" className="plant-svg" aria-hidden="true">
       {/* Pot */}
-      <polygon points="16,44 44,44 40,62 20,62" fill="#b45309" opacity="0.9" />
-      <rect x="13" y="40" width="34" height="6" rx="2.5" fill="#d97706" />
-      {/* Stems & leaves */}
-      <path d={`M30 40 Q24 ${26 + lift} 16 ${20 + lift}`} fill="none" stroke={dark} strokeWidth="2.5" strokeLinecap="round" />
-      <path d={`M30 40 Q36 ${24 + lift} 44 ${18 + lift}`} fill="none" stroke={dark} strokeWidth="2.5" strokeLinecap="round" />
-      <path d={`M30 40 L30 ${14 + lift}`} fill="none" stroke={dark} strokeWidth="2.5" strokeLinecap="round" />
-      <ellipse cx="16" cy={19 + lift} rx="8" ry="6" fill={leaf} transform={`rotate(-25 16 ${19 + lift})`} />
-      <ellipse cx="44" cy={17 + lift} rx="8" ry="6" fill={leaf} transform={`rotate(25 44 ${17 + lift})`} />
-      <ellipse cx="30" cy={12 + lift} rx="7" ry="9" fill={leaf} />
-      <circle cx="28" cy={10 + lift} r="2" fill="#a7f3d0" opacity="0.65" />
+      <polygon points="18,46 46,46 42,64 22,64" fill={resolvedKind === 'cactus' ? '#c2410c' : '#b45309'} opacity="0.92" />
+      <rect x="15" y="42" width="34" height="6" rx="2.5" fill={resolvedKind === 'cactus' ? '#ea580c' : '#d97706'} />
+      <ellipse cx="32" cy="48" rx="12" ry="1.5" fill="#78350f" opacity="0.35" />
+
+      {resolvedKind === 'cactus' && (
+        <g transform={`translate(0, ${lift})`}>
+          {/* Ribbed Saguaro Cactus + Coral Flower Bud */}
+          <rect x="26" y="13" width="12" height="30" rx="6" fill={leaf} />
+          <path d="M 26 27 Q 17 27 17 19 L 17 17 Q 17 14 20 14 Q 23 14 23 17 L 23 21 Q 23 23 26 23" fill={dark} />
+          <path d="M 38 23 Q 47 23 47 16 L 47 14 Q 47 11 44 11 Q 41 11 41 14 L 41 18 Q 41 19 38 19" fill={leaf} />
+          <line x1="32" y1="15" x2="32" y2="41" stroke={dark} strokeWidth="1.3" strokeDasharray="2 3" />
+          <circle cx="32" cy="11" r="3.4" fill="#fb7185" />
+          <circle cx="32" cy="11" r="1.4" fill="#fde047" />
+        </g>
+      )}
+
+      {resolvedKind === 'pothos' && (
+        <g transform={`translate(0, ${lift})`}>
+          {/* Cascading Vine Pothos */}
+          <path d="M32 42 Q22 24 14 34 Q10 42 15 52" fill="none" stroke={dark} strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M32 42 Q42 22 50 32 Q53 40 47 50" fill="none" stroke={dark} strokeWidth="2.2" strokeLinecap="round" />
+          <path d="M32 42 Q32 22 31 15" fill="none" stroke={dark} strokeWidth="2.2" strokeLinecap="round" />
+          <ellipse cx="31" cy="14" rx="7" ry="8.5" fill={leaf} />
+          <ellipse cx="16" cy="28" rx="6.5" ry="5" fill={leaf} transform="rotate(-24 16 28)" />
+          <ellipse cx="14" cy="48" rx="5.5" ry="4.5" fill={dark} transform="rotate(-12 14 48)" />
+          <ellipse cx="48" cy="27" rx="6.5" ry="5" fill={leaf} transform="rotate(24 48 27)" />
+          <ellipse cx="48" cy="46" rx="5.5" ry="4.5" fill={dark} transform="rotate(14 48 46)" />
+          <circle cx="29" cy="12" r="2" fill="#99f6e4" opacity="0.65" />
+        </g>
+      )}
+
+      {(resolvedKind === 'monstera' || resolvedKind === 'pilea') && (
+        <g transform={`translate(0, ${lift})`}>
+          {/* Broad Pilea / Monstera Coins */}
+          <path d="M32 42 Q24 27 17 20" fill="none" stroke={dark} strokeWidth="2.3" strokeLinecap="round" />
+          <path d="M32 42 Q40 26 47 18" fill="none" stroke={dark} strokeWidth="2.3" strokeLinecap="round" />
+          <path d="M32 42 L32 14" fill="none" stroke={dark} strokeWidth="2.3" strokeLinecap="round" />
+          <circle cx="17" cy="19" r="8" fill={leaf} />
+          <circle cx="47" cy="18" r="8" fill={leaf} />
+          <circle cx="32" cy="13" r="9" fill={leaf} stroke="#a7f3d0" strokeWidth="0.8" />
+          <circle cx="32" cy="13" r="2" fill="#d1fae5" opacity="0.8" />
+        </g>
+      )}
     </svg>
   )
 }
@@ -905,6 +1171,10 @@ export function PlantsWateringWidget() {
   const p = getPlanner(s)
   const plants = p.plants || []
   const today = todayIso()
+  const [adding, setAdding] = useState(false)
+  const [newName, setNewName] = useState('')
+  const [newInterval, setNewInterval] = useState('7')
+  const [newKind, setNewKind] = useState<'monstera' | 'cactus' | 'pothos'>('monstera')
 
   const waterPlant = (id: number, e: any) => {
     sfx.pour()
@@ -920,6 +1190,29 @@ export function PlantsWateringWidget() {
     })
   }
 
+  const addPlant = (e: any) => {
+    e.preventDefault()
+    if (!newName.trim()) return
+    const interval = Math.max(1, parseInt(newInterval, 10) || 7)
+    const toneMap = { monstera: 'emerald', cactus: 'sage', pothos: 'teal' } as const
+    up(d => {
+      d.planner.plants.push({
+        id: Date.now(),
+        name: newName.trim(),
+        species: 'Botanical',
+        daysUntil: interval,
+        interval,
+        moisture: 88,
+        tone: toneMap[newKind],
+        kind: newKind,
+      })
+    })
+    setNewName('')
+    setNewInterval('7')
+    setAdding(false)
+    sfx.tap()
+  }
+
   return (
     <section className="glass vcard plants-care-card">
       <div className="vcard-head">
@@ -930,14 +1223,33 @@ export function PlantsWateringWidget() {
           </span>
           <h3 className="vcard-title">مراقبت از گیاهان</h3>
         </div>
+        <button type="button" className="btn sm ghost" onClick={() => setAdding(a => !a)}>
+          <Plus size={14} />
+          <span>گیاه جدید</span>
+        </button>
       </div>
+
+      {adding && (
+        <form onSubmit={addPlant} className="inline-add-box" style={{ marginBottom: 10 }}>
+          <input className="inp sm" placeholder="نام گیاه (مثلاً فیکوس)…" value={newName} onChange={e => setNewName(e.target.value)} autoFocus />
+          <input className="inp sm num" type="number" min="1" placeholder="دوره آبیاری (روز)" value={newInterval} onChange={e => setNewInterval(e.target.value)} />
+          <div className="row" style={{ gap: 5 }}>
+            {(['monstera', 'cactus', 'pothos'] as const).map(k => (
+              <button key={k} type="button" className={'chip sm' + (newKind === k ? ' on' : '')} onClick={() => setNewKind(k)}>
+                {k === 'monstera' ? 'برگ‌پهن' : k === 'cactus' ? 'کاکتوس' : 'رونده'}
+              </button>
+            ))}
+          </div>
+          <button type="submit" className="btn sm">ذخیره</button>
+        </form>
+      )}
 
       <div className="plants-grid">
         {plants.map(plant => {
           const wateredToday = plant.lastWatered === today
           return (
             <div key={plant.id} className={'plant-card-item' + (wateredToday ? ' watered' : '')}>
-              <PottedPlantSvg tone={plant.tone} moisture={plant.moisture} />
+              <PottedPlantSvg tone={plant.tone} moisture={plant.moisture} kind={plant.kind} />
               <div className="plant-info">
                 <b className="ell plant-name">{plant.name}</b>
                 <small className="num plant-schedule">
@@ -950,6 +1262,7 @@ export function PlantsWateringWidget() {
                   <Droplets size={13} />
                   <span>{wateredToday ? 'آبیاری دوباره' : 'آبیاری'}</span>
                 </button>
+                <small className="plant-interval-pill num">هر {fa(plant.interval)} روز</small>
               </div>
             </div>
           )
@@ -1980,6 +2293,124 @@ export function PlannerKpiStripWidget({
         </div>
       </button>
     </div>
+  )
+}
+
+/* ========================================================
+   14. Daily Checklists Card ("Listas del día" — Video 00:00)
+   ======================================================== */
+export function DailyListsWidget() {
+  const [s, up] = useLunar()
+  const p = getPlanner(s)
+  const lists: DailyCheckListGroup[] = p.dailyLists?.length ? p.dailyLists : DEFAULT_PLANNER_WIDGETS().dailyLists
+  const [activeListId, setActiveListId] = useState<string>(lists[0]?.id || 'morning-prep')
+  const [newItemText, setNewItemText] = useState('')
+
+  const curList = lists.find(l => l.id === activeListId) || lists[0]
+  const doneCount = curList.items.filter(i => i.done).length
+
+  const toggleItem = (itemId: number, e: any) => {
+    let checked = false
+    up(d => {
+      const grp = d.planner.dailyLists?.find((g: any) => g.id === curList.id)
+      const it = grp?.items.find((x: any) => x.id === itemId)
+      if (!it) return
+      checked = !it.done
+      it.done = checked
+    })
+    if (checked) {
+      sfx.done()
+      burst(e.clientX || 200, e.clientY || 200, curList.accent || '#38bdf8', 12)
+      gain(5)
+    } else {
+      sfx.tap()
+    }
+  }
+
+  const addItem = (e: any) => {
+    e.preventDefault()
+    if (!newItemText.trim()) return
+    up(d => {
+      if (!Array.isArray(d.planner.dailyLists)) d.planner.dailyLists = DEFAULT_PLANNER_WIDGETS().dailyLists
+      const grp = d.planner.dailyLists.find((g: any) => g.id === curList.id)
+      grp?.items.push({ id: Date.now(), text: newItemText.trim(), done: false })
+    })
+    setNewItemText('')
+    sfx.tap()
+  }
+
+  const removeItem = (itemId: number) => {
+    up(d => {
+      const grp = d.planner.dailyLists?.find((g: any) => g.id === curList.id)
+      if (grp) grp.items = grp.items.filter((x: any) => x.id !== itemId)
+    })
+    sfx.tap()
+  }
+
+  return (
+    <section className="glass vcard daily-lists-card">
+      <div className="vcard-head">
+        <div>
+          <span className="vcard-eyebrow">
+            <ListChecks size={13} />
+            <span>چک‌لیست‌های روز</span>
+          </span>
+          <h3 className="vcard-title">فهرست‌های روزانه</h3>
+        </div>
+        <small className="num gold">
+          {fa(doneCount)} از {fa(curList.items.length)} انجام‌شده
+        </small>
+      </div>
+
+      <div className="daily-list-tabs" role="tablist" aria-label="انتخاب فهرست">
+        {lists.map(grp => (
+          <button
+            key={grp.id}
+            type="button"
+            role="tab"
+            aria-selected={grp.id === curList.id}
+            className={'chip sm' + (grp.id === curList.id ? ' on' : '')}
+            onClick={() => {
+              setActiveListId(grp.id)
+              sfx.tap()
+            }}
+          >
+            {grp.title}
+          </button>
+        ))}
+      </div>
+
+      <div className="daily-list-items">
+        {curList.items.map(it => (
+          <div key={it.id} className={'daily-list-row' + (it.done ? ' done' : '')}>
+            <button
+              type="button"
+              className={'tick sm' + (it.done ? ' on' : '')}
+              onClick={e => toggleItem(it.id, e)}
+              aria-label={it.text}
+            >
+              {it.done && <Check size={11} strokeWidth={3} />}
+            </button>
+            <span className="daily-list-txt ell grow">{it.text}</span>
+            <button type="button" className="x" onClick={() => removeItem(it.id)} aria-label={`حذف ${it.text}`}>
+              <X size={12} />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      <form onSubmit={addItem} className="row" style={{ gap: 6, marginTop: 10 }}>
+        <input
+          className="inp sm grow"
+          placeholder="افزودن مورد به فهرست…"
+          value={newItemText}
+          onChange={e => setNewItemText(e.target.value)}
+        />
+        <button type="submit" className="btn sm ghost" aria-label="افزودن مورد">
+          <Plus size={14} />
+        </button>
+      </form>
+    </section>
   )
 }
 

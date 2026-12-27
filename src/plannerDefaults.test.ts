@@ -7,6 +7,7 @@ import {
   calculateReadingFinishDays,
   computeHourlyOccupancy,
   formatTimerMmSs,
+  computeSleepStats,
 } from './plannerDefaults'
 import { extractSlicePayload, migrate, SLICE_KEYS } from './store'
 
@@ -17,6 +18,7 @@ describe('plannerDefaults', () => {
     assert.ok(p.travelCards.length >= 2)
     assert.ok(p.gardenFlowers.length >= 5)
     assert.ok(p.timelineBlocks.length >= 4)
+    assert.ok(p.dailyLists.length >= 2)
     assert.ok(p.chores.length >= 6)
     assert.ok(p.plants.length >= 3)
     assert.ok(p.birthdays.length >= 3)
@@ -37,7 +39,7 @@ describe('plannerDefaults', () => {
     assert.equal(formatTimerMmSs(65), '01:05')
   })
 
-  it('computes sun-path arc curve coordinates and hourly occupancy cleanly', () => {
+  it('computes sun-path arc curve coordinates, sleep stats, and hourly occupancy cleanly', () => {
     const morning = computeSunArcPoint(8 * 60)
     const noon = computeSunArcPoint(14 * 60 + 30)
     const night = computeSunArcPoint(21 * 60)
@@ -45,6 +47,13 @@ describe('plannerDefaults', () => {
     assert.equal(night.isDay, false)
     assert.ok(noon.yPct < morning.yPct && noon.yPct < night.yPct)
     assert.ok(noon.xPct > morning.xPct && night.xPct > noon.xPct)
+
+    const sleepOk = computeSleepStats([7, 8, 7.5, 0])
+    assert.equal(sleepOk.avgHours, 7.5)
+    assert.equal(sleepOk.inGoal, true)
+    const sleepLow = computeSleepStats([5, 6])
+    assert.equal(sleepLow.avgHours, 5.5)
+    assert.equal(sleepLow.inGoal, false)
 
     const pace = calculateReadingFinishDays(418, 258, 20)
     assert.equal(pace.remaining, 160)

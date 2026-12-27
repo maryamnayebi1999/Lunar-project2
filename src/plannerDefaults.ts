@@ -53,6 +53,7 @@ export interface PlantItem {
   moisture: number
   lastWatered?: string
   tone: 'emerald' | 'teal' | 'sage'
+  kind?: 'monstera' | 'cactus' | 'pothos' | 'pilea'
 }
 
 export interface BirthdayItem {
@@ -62,6 +63,20 @@ export interface BirthdayItem {
   daysLeft: number
   candlesLit: number
   accent: string
+  age?: number
+}
+
+export interface DailyCheckListItem {
+  id: number
+  text: string
+  done: boolean
+}
+
+export interface DailyCheckListGroup {
+  id: string
+  title: string
+  accent: string
+  items: DailyCheckListItem[]
 }
 
 export interface TimelineBlock {
@@ -144,6 +159,7 @@ export interface PlannerWidgetsState {
   gardenFlowers: FocusFlower[]
   pixelMoods: Record<string, 'great' | 'good' | 'normal' | 'hard'>
   timelineBlocks: TimelineBlock[]
+  dailyLists: DailyCheckListGroup[]
   stepsByDay: Record<string, number>
   stepsTarget: number
   bookshelf: BookshelfBook[]
@@ -239,14 +255,14 @@ export const DEFAULT_PLANNER_WIDGETS = (): PlannerWidgetsState => ({
   ],
   lastChore: '',
   birthdays: [
-    { id: 1, name: 'آنا', date: '۱۱ دی', daysLeft: 11, candlesLit: 3, accent: '#f472b6' },
-    { id: 2, name: 'ثنا', date: '۲۶ دی', daysLeft: 27, candlesLit: 2, accent: '#38bdf8' },
-    { id: 3, name: 'رضا', date: '۱۲ اسفند', daysLeft: 74, candlesLit: 1, accent: '#a78bfa' },
+    { id: 1, name: 'آنا', date: '۱۱ دی', daysLeft: 11, candlesLit: 3, accent: '#f472b6', age: 27 },
+    { id: 2, name: 'ثنا', date: '۲۶ دی', daysLeft: 27, candlesLit: 2, accent: '#38bdf8', age: 24 },
+    { id: 3, name: 'رضا', date: '۱۲ اسفند', daysLeft: 74, candlesLit: 1, accent: '#a78bfa', age: 31 },
   ],
   plants: [
-    { id: 1, name: 'پیله‌آ (سکه)', species: 'Pilea peperomioides', daysUntil: 4, interval: 5, moisture: 72, tone: 'emerald' },
-    { id: 2, name: 'پوتوس قلبی', species: 'Epipremnum aureum', daysUntil: 1, interval: 3, moisture: 38, tone: 'teal' },
-    { id: 3, name: 'سانسوریا نقره‌ای', species: 'Dracaena trifasciata', daysUntil: 6, interval: 7, moisture: 84, tone: 'sage' },
+    { id: 1, name: 'پیله‌آ (سکه)', species: 'Pilea peperomioides', daysUntil: 4, interval: 5, moisture: 72, tone: 'emerald', kind: 'monstera' },
+    { id: 2, name: 'کاکتوس طلایی', species: 'Echinocactus', daysUntil: 9, interval: 14, moisture: 86, tone: 'sage', kind: 'cactus' },
+    { id: 3, name: 'پوتوس قلبی', species: 'Epipremnum aureum', daysUntil: 1, interval: 3, moisture: 38, tone: 'teal', kind: 'pothos' },
   ],
   gardenFlowers: [
     { id: 1, day: 'شنبه', kind: 'sakura', color: '#f472b6', note: 'مرور مقاله سلول‌های بنیادی', minutes: 45, x: 14, scale: 1.05 },
@@ -262,6 +278,27 @@ export const DEFAULT_PLANNER_WIDGETS = (): PlannerWidgetsState => ({
     { id: 3, title: 'استراحت و ناهار خانگی', startMin: 13 * 60, durationMin: 60, color: '#f59e0b', category: 'زندگی' },
     { id: 4, title: 'زبان انگلیسی / اسپانیایی', startMin: 16 * 60, durationMin: 75, color: '#3b82f6', category: 'زبان' },
     { id: 5, title: 'ژورنال شب و روتین پوستی', startMin: 21 * 60, durationMin: 60, color: '#ec4899', category: 'آرامش' },
+  ],
+  dailyLists: [
+    {
+      id: 'morning-prep',
+      title: 'آماده‌سازی امروز',
+      accent: '#38bdf8',
+      items: [
+        { id: 1, text: 'ضدآفتاب و روتین پوستی صبح', done: true },
+        { id: 2, text: 'آماده‌سازی فایل‌های SPSS برای مرور', done: false },
+        { id: 3, text: 'نوشیدن یک لیوان آب پیش از مطالعه', done: true },
+      ],
+    },
+    {
+      id: 'errands',
+      title: 'خرید و پیگیری‌ها',
+      accent: '#a78bfa',
+      items: [
+        { id: 11, text: 'شارژ اینترنت فیبر نوری', done: false },
+        { id: 12, text: 'مرور ۲۰ فلش‌کارت اسپانیایی', done: false },
+      ],
+    },
   ],
   stepsByDay: {
     sat: 4200,
@@ -520,5 +557,24 @@ export function formatTimerMmSs(totalSeconds: number): string {
   const mm = String(Math.floor(safe / 60)).padStart(2, '0')
   const ss = String(safe % 60).padStart(2, '0')
   return `${mm}:${ss}`
+}
+
+export function computeSleepStats(sleepValues: number[]): {
+  avgHours: number
+  goalMin: number
+  goalMax: number
+  inGoal: boolean
+} {
+  const valid = (sleepValues || []).filter(v => typeof v === 'number' && Number.isFinite(v) && v > 0)
+  if (!valid.length) {
+    return { avgHours: 0, goalMin: 7, goalMax: 9, inGoal: false }
+  }
+  const avg = Math.round((valid.reduce((acc, v) => acc + v, 0) / valid.length) * 10) / 10
+  return {
+    avgHours: avg,
+    goalMin: 7,
+    goalMax: 9,
+    inGoal: avg >= 7 && avg <= 9,
+  }
 }
 

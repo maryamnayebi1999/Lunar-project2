@@ -50,6 +50,7 @@ import {
   FocusTimerWidget,
   WeeklyReviewWidget,
   PlannerKpiStripWidget,
+  DailyListsWidget,
 } from './VideoPlannerWidgets'
 
 type HomeTab = 'today' | 'goals' | 'garden' | 'home'
@@ -375,6 +376,8 @@ export function GlassHome({
                 })()}
               </div>
             </div>
+
+            <DailyListsWidget />
 
             {brief.insights.length > 0 && (
               <div className="glass brief-card">

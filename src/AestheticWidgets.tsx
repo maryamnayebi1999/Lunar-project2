@@ -42,6 +42,7 @@ import {
   computeSunArcPoint,
   calculateReadingFinishDays,
   formatMinutesRange,
+  computeSleepStats,
 } from './plannerDefaults'
 
 export { LandscapeBanner, type LandscapeTheme } from './HeroBannerEngine'
@@ -137,8 +138,9 @@ export function WaterGlassWidget() {
       <div className="row between" style={{ marginBottom: 8 }}>
         <div>
           <b className="card-kicker">نوشیدن آب</b>
-          <small className="num" style={{ display: 'block' }}>
-            {fa(glasses)} از {fa(maxGlasses)} لیوان ({fa(glasses * 250)} ml)
+          <small className="num water-sub-meta" style={{ display: 'block' }}>
+            {fa(glasses)} از {fa(maxGlasses)} لیوان · {fa(((glasses * 250) / 1000).toFixed(2))} لیتر ·{' '}
+            {glasses >= maxGlasses ? 'هدف کامل شد' : `${fa(maxGlasses - glasses)} لیوان مانده`}
           </small>
         </div>
         <span className="water-pct num">{fa(pct)}٪</span>
@@ -171,7 +173,7 @@ export function WaterGlassWidget() {
             <div className="bubble b3" />
           </div>
         </div>
-        <span className="tap-bottle-hint">روی لیوان بزن (+۱)</span>
+        <span className="tap-bottle-hint">روی لیوان بزن · +۱ لیوان</span>
       </div>
 
       <div className="water-actions">
@@ -238,8 +240,11 @@ export function SleepArcWidget() {
     setSleepValue(Math.max(4, Math.min(12, val)))
   }
 
-  const weekDays = Array.from({ length: 7 }, (_, i) => addDays(t, i - 6))
+  const todayDow = (new Date(t).getDay() + 1) % 7
   const dayNames = ['ش', 'ی', 'د', 'س', 'چ', 'پ', 'ج']
+  const weekDays = dayNames.map((lbl, idx) => ({ lbl, d: addDays(t, idx - todayDow) }))
+  const sleepValues = weekDays.map(w => (w.d === t ? hours : s.health?.[w.d]?.sleep || 0))
+  const stats = computeSleepStats(sleepValues)
 
   const arcPct = Math.min(1, hours / 12)
   const angle = 150 - arcPct * 120
@@ -250,7 +255,12 @@ export function SleepArcWidget() {
   return (
     <div className="sleep-arc-card glass">
       <div className="row between" style={{ marginBottom: 4 }}>
-        <b className="card-kicker">خواب شبانه</b>
+        <div>
+          <b className="card-kicker">خواب شبانه</b>
+          <small className="num" style={{ display: 'block', opacity: 0.78 }}>
+            میانگین {fa(stats.avgHours || hours)} ساعت · هدف {fa(stats.goalMin)} تا {fa(stats.goalMax)}
+          </small>
+        </div>
         <small className="num gold">{hours >= 7 && hours <= 9 ? 'خواب کافی و آرام' : 'نیازمند استراحت بیشتر'}</small>
       </div>
 
@@ -307,8 +317,27 @@ export function SleepArcWidget() {
 
         <div className="sleep-readout">
           <span className="big-sleep-num num">{fa(hours)}h</span>
-          <small>ماه را روی قوس بکش</small>
+          <small>ماه را بکش یا تنظیم کن</small>
         </div>
+      </div>
+
+      {/* Smooth Sleep Duration Slider (Video 00:08) */}
+      <div className="sleep-slider-box">
+        <div className="row between" style={{ marginBottom: 4 }}>
+          <label htmlFor="sleep-range-input">دیشب {fa(hours)} ساعت خوابیدم</label>
+          <span className="num gold">{fa(hours)}h</span>
+        </div>
+        <input
+          id="sleep-range-input"
+          type="range"
+          min="4"
+          max="12"
+          step="0.5"
+          value={hours}
+          onChange={e => setSleepValue(parseFloat(e.target.value))}
+          className="sleep-range-inp"
+          aria-label="ساعات خواب دیشب"
+        />
       </div>
 
       <div className="sleep-presets">
@@ -320,17 +349,23 @@ export function SleepArcWidget() {
       </div>
 
       <div className="week-sleep-pills">
-        {weekDays.map(d => {
-          const sVal = s.health?.[d]?.sleep || 0
+        {weekDays.map(({ d, lbl }) => {
+          const sVal = d === t ? hours : s.health?.[d]?.sleep || 0
           const isToday = d === t
-          const dIdx = (new Date(d).getDay() + 1) % 7
+          const lowSleep = sVal > 0 && sVal < 7
           return (
             <div key={d} className={'w-sleep-col' + (isToday ? ' today' : '')}>
               <div className="sleep-bar-wrap">
-                <div className="sleep-bar-fill" style={{ height: `${Math.min(100, (sVal / 10) * 100)}%` }} />
+                <div
+                  className="sleep-bar-fill"
+                  style={{
+                    height: `${Math.min(100, (sVal / 10) * 100)}%`,
+                    background: lowSleep ? 'linear-gradient(180deg, #fde047, #f59e0b)' : undefined,
+                  }}
+                />
               </div>
               <small className="num">{sVal > 0 ? fa(sVal) : '—'}</small>
-              <span className="w-day-label">{dayNames[dIdx]}</span>
+              <span className="w-day-label">{lbl}</span>
             </div>
           )
         })}
