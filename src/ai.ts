@@ -6,12 +6,39 @@ let _ready: boolean | null = null
 let _checking: Promise<boolean> | null = null
 const listeners = new Set<() => void>()
 
+const AI_TIMEOUT_MS = 45_000
+const STATIC_HOST_MSG =
+  'سرویس هوش مصنوعی نیاز به سرور فعال دارد و در نسخهٔ استاتیک گیت‌هاب‌پیجز در دسترس نیست. لطفاً از نسخهٔ اصلی AI Studio استفاده کن.'
+
 export const aiReady = () => _ready !== false
+
+function isJsonResponse(r: Response): boolean {
+  const ct = r.headers.get('content-type') || ''
+  return ct.includes('application/json')
+}
+
+async function fetchAi(path: string, init?: RequestInit): Promise<Response> {
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), AI_TIMEOUT_MS)
+  try {
+    return await fetch(path, { ...init, signal: ctrl.signal })
+  } catch (err: any) {
+    if (err?.name === 'AbortError') {
+      throw new Error('پاسخ هوش مصنوعی طولانی شد. لطفاً یک بار دیگر تلاش کن.')
+    }
+    throw new Error('ارتباط شبکه با سرویس هوش مصنوعی برقرار نشد.')
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 export async function checkAiStatus(): Promise<boolean> {
   if (_checking) return _checking
-  _checking = fetch('/api/ai/status')
-    .then(r => (r.ok ? r.json() : { configured: false }))
+  _checking = fetchAi('/api/ai/status')
+    .then(async r => {
+      if (!r.ok || !isJsonResponse(r)) return { configured: false }
+      return r.json().catch(() => ({ configured: false }))
+    })
     .then(j => {
       _ready = Boolean(j?.configured)
       listeners.forEach(f => f())
@@ -39,7 +66,7 @@ export async function askText(
   prompt: string,
   opts?: { history?: { role: string; text: string }[]; thinking?: 'minimal' | 'low' | 'medium' }
 ): Promise<string> {
-  const r = await fetch('/api/ai/text', {
+  const r = await fetchAi('/api/ai/text', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -47,29 +74,42 @@ export async function askText(
       todayIso: todayIso(),
       jalaliDate: fmtJ(todayIso(), true),
       history: opts?.history,
-      thinking: opts?.thinking || 'low',
+      thinking: opts?.thinking || 'minimal',
       profileContext: buildProfilePromptSummary(get()),
     }),
   })
+  if (!isJsonResponse(r)) {
+    throw new Error(r.status === 404 || r.status === 405 ? STATIC_HOST_MSG : `خطای ${r.status} در ارتباط با هوش مصنوعی`)
+  }
   const j = await r.json().catch(() => ({}))
   if (!r.ok) {
     throw new Error(j?.error || `خطای ${r.status} در ارتباط با هوش مصنوعی`)
   }
-  return String(j?.text || '').trim()
+  const text = String(j?.text || '').trim()
+  if (!text) throw new Error('پاسخ خالی از سرویس هوش مصنوعی دریافت شد.')
+  return text
 }
 
-export async function askJson<T = any>(prompt: string, schema?: Record<string, any>): Promise<T> {
-  const r = await fetch('/api/ai/json', {
+export async function askJson<T = any>(
+  prompt: string,
+  schema?: Record<string, any>,
+  thinking: 'minimal' | 'low' | 'medium' = 'minimal'
+): Promise<T> {
+  const r = await fetchAi('/api/ai/json', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       prompt,
       schema,
+      thinking,
       todayIso: todayIso(),
       jalaliDate: fmtJ(todayIso(), true),
       profileContext: buildProfilePromptSummary(get()),
     }),
   })
+  if (!isJsonResponse(r)) {
+    throw new Error(r.status === 404 || r.status === 405 ? STATIC_HOST_MSG : `خطای ${r.status} در ارتباط با هوش مصنوعی`)
+  }
   const j = await r.json().catch(() => ({}))
   if (!r.ok) {
     throw new Error(j?.error || `خطای ${r.status} در ارتباط با هوش مصنوعی`)
@@ -155,6 +195,18 @@ export function applyActions(d: any, acts: any[]) {
   }
 }
 
+const ASSISTANT_SCHEMA = {
+  type: 'object',
+  properties: {
+    reply: { type: 'string' },
+    actions: {
+      type: 'array',
+      items: { type: 'object' },
+    },
+  },
+  required: ['reply', 'actions'],
+}
+
 export async function aiAssistant(raw: string, s: any, history: { role: string; text: string }[] = []) {
   const t = todayIso()
   const open = s.tasks
@@ -183,7 +235,7 @@ export async function aiAssistant(raw: string, s: any, history: { role: string; 
 - {"type":"goal","title":"","cat":"${ROYA_TASK_CATS.join('|')}","date":""}
 - {"type":"event","title":"","kind":"birthday|anniv|occasion|other","jm":1,"jd":1,"jy":0}
 مبالغ به تومان، تاریخ‌ها میلادی ISO و jm/jd ماه و روز جلالی‌اند.`
-  const j = await askJson<{ reply?: string; actions?: any[] }>(prompt)
+  const j = await askJson<{ reply?: string; actions?: any[] }>(prompt, ASSISTANT_SCHEMA, 'minimal')
   const acts = Array.isArray(j?.actions) ? j.actions : []
   return {
     reply: String(j?.reply || 'انجام شد 🌙'),

@@ -113,7 +113,7 @@ export function CloudAccountCard({ compact = false }: { compact?: boolean }) {
       )}
 
       {cloud.error && (
-        <small className="warn" style={{ display: 'block', marginTop: 8 }}>
+        <small role="alert" className="warn" style={{ display: 'block', marginTop: 8, lineHeight: 1.6 }}>
           {cloud.error}
         </small>
       )}

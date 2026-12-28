@@ -31,6 +31,28 @@ function lunarSystem(todayIso?: string, jalaliDate?: string, profileContext?: st
 ۴) هیچ توصیهٔ مالی یا سرمایه‌گذاری تخصصی نده؛ فقط الگوهای بودجهٔ روزمره را تحلیل کن.${profilePart}`
 }
 
+function normalizeThinking(val: unknown, fallback: 'minimal' | 'low' | 'medium') {
+  return val === 'minimal' || val === 'low' || val === 'medium' ? val : fallback
+}
+
+function parseJsonPayload(raw: string): any {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim()
+  try {
+    return JSON.parse(cleaned)
+  } catch {
+    const i = cleaned.indexOf('{')
+    const j = cleaned.lastIndexOf('}')
+    if (i >= 0 && j > i) {
+      return JSON.parse(cleaned.slice(i, j + 1))
+    }
+    throw new Error('پاسخ قابل‌تبدیل به JSON نبود.')
+  }
+}
+
 async function runWithRetry<T>(fn: () => Promise<T>, tries = 2): Promise<T> {
   let lastErr: unknown
   for (let i = 0; i < tries; i++) {
@@ -49,6 +71,7 @@ async function runWithRetry<T>(fn: () => Promise<T>, tries = 2): Promise<T> {
 function sendAiError(res: express.Response, err: any) {
   const status = Number(err?.status || err?.statusCode || 0)
   const msg = String(err?.message || 'خطا در ارتباط با سرویس هوش مصنوعی')
+  console.error('[AI API Error]', status || 500, msg.slice(0, 300))
   if (status === 401 || status === 403 || msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
     return res.status(401).json({ error: 'کلید هوش مصنوعی معتبر نیست. آن را در بخش تنظیمات/Secrets بررسی کن.' })
   }
@@ -79,9 +102,7 @@ async function start() {
     const jalaliDate = typeof req.body?.jalaliDate === 'string' ? req.body.jalaliDate : undefined
     const profileContext = typeof req.body?.profileContext === 'string' ? req.body.profileContext : undefined
     const history = Array.isArray(req.body?.history) ? req.body.history.slice(-8) : []
-    const thinking = req.body?.thinking === 'low' || req.body?.thinking === 'medium' || req.body?.thinking === 'minimal'
-      ? req.body.thinking
-      : 'low'
+    const thinking = normalizeThinking(req.body?.thinking, 'minimal')
 
     const inputText = history.length
       ? history
@@ -119,6 +140,7 @@ async function start() {
     const todayIso = typeof req.body?.todayIso === 'string' ? req.body.todayIso : undefined
     const jalaliDate = typeof req.body?.jalaliDate === 'string' ? req.body.jalaliDate : undefined
     const profileContext = typeof req.body?.profileContext === 'string' ? req.body.profileContext : undefined
+    const thinking = normalizeThinking(req.body?.thinking, 'minimal')
 
     try {
       const interaction = await runWithRetry(() =>
@@ -128,7 +150,7 @@ async function start() {
           system_instruction:
             lunarSystem(todayIso, jalaliDate, profileContext) +
             '\nفقط یک JSON معتبر برگردان و هیچ متن اضافه‌ای خارج از JSON ننویس.',
-          generation_config: { thinking_level: 'low' },
+          generation_config: { thinking_level: thinking },
           response_format: schema
             ? { type: 'text', mime_type: 'application/json', schema }
             : { type: 'text', mime_type: 'application/json' },
@@ -137,22 +159,16 @@ async function start() {
       )
       const raw = (interaction.output_text || '').trim()
       if (!raw) return res.status(502).json({ error: 'پاسخ ساختاریافته دریافت نشد.' })
-      let data: any
-      try {
-        data = JSON.parse(raw)
-      } catch {
-        const i = raw.indexOf('{')
-        const j = raw.lastIndexOf('}')
-        if (i >= 0 && j > i) {
-          data = JSON.parse(raw.slice(i, j + 1))
-        } else {
-          throw new Error('پاسخ قابل‌تبدیل به JSON نبود.')
-        }
-      }
+      const data = parseJsonPayload(raw)
       return res.json({ data })
     } catch (err) {
       return sendAiError(res, err)
     }
+  })
+
+  // Return clean JSON 404 for unknown API endpoints instead of falling back to index.html
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'مسیر API پیدا نشد.' })
   })
 
   if (!isProd) {
@@ -166,8 +182,11 @@ async function start() {
     const distDir = path.join(__dirname, 'dist')
     if (fs.existsSync(distDir)) {
       app.use(express.static(distDir))
-      app.get('*', (_req, res) => {
-        res.sendFile(path.join(distDir, 'index.html'))
+      app.use((req, res, next) => {
+        if (req.method === 'GET' && !req.path.startsWith('/api/')) {
+          return res.sendFile(path.join(distDir, 'index.html'))
+        }
+        next()
       })
     }
   }

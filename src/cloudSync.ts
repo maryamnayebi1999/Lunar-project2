@@ -1,5 +1,11 @@
 import { useSyncExternalStore } from 'react'
-import { onAuthStateChanged, signInWithPopup, signOut, User } from 'firebase/auth'
+import {
+  browserPopupRedirectResolver,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  User,
+} from 'firebase/auth'
 import {
   collection,
   doc,
@@ -13,8 +19,37 @@ import {
   updateDoc,
   where,
 } from 'firebase/firestore'
-import { auth, db, googleProvider, handleFirestoreError, OperationType, testConnection } from './firebase'
-import { applyRemoteSlice, extractSlicePayload, get, onLocalStateChange, SLICE_KEYS, SliceKey } from './store'
+import {
+  auth,
+  db,
+  googleProvider,
+  handleFirestoreError,
+  logFirestoreError,
+  OperationType,
+  testConnection,
+} from './firebase'
+import {
+  applyRemoteSlice,
+  extractSlicePayload,
+  get,
+  onLocalStateChange,
+  SLICE_KEYS,
+  SliceKey,
+  VERSION,
+} from './store'
+import {
+  buildSliceCreate,
+  buildSliceUpdate,
+  buildUserProfileCreate,
+  buildUserProfileUpdate,
+  describeAuthError,
+  describeFirestoreError,
+  MAX_PAYLOAD_KEYS,
+  MAX_SLICE_BYTES,
+  nextSliceRev,
+  sanitizeDeviceId,
+  utf8ByteLength,
+} from './cloudSyncHelpers'
 
 export type SyncStatus = 'idle' | 'auth-loading' | 'signed-out' | 'syncing' | 'synced' | 'error'
 
@@ -40,13 +75,22 @@ function getDeviceId(): string {
       id = `dev_${Math.random().toString(36).slice(2, 10)}_${Date.now().toString(36)}`
       localStorage.setItem(DEVICE_ID_KEY, id)
     }
-    return id
+    return sanitizeDeviceId(id)
   } catch {
-    return `dev_mem_${Math.random().toString(36).slice(2, 10)}`
+    return sanitizeDeviceId(`dev_mem_${Math.random().toString(36).slice(2, 10)}`)
   }
 }
 
+function getDeviceLabel(): string {
+  if (typeof navigator === 'undefined') return 'web'
+  const ua = navigator.userAgent || ''
+  if (/iPad|Tablet/i.test(ua)) return 'tablet'
+  if (/iPhone|Android|Mobile/i.test(ua)) return 'mobile'
+  return 'desktop'
+}
+
 const DEVICE_ID = typeof window !== 'undefined' ? getDeviceId() : 'server'
+const DEVICE_LABEL = getDeviceLabel()
 
 let cloudState: CloudSyncState = {
   authReady: false,
@@ -76,9 +120,12 @@ export function useCloudSync(): CloudSyncState {
 let unsubSnapshot: (() => void) | null = null
 let unsubLocal: (() => void) | null = null
 let currentUid: string | null = null
+let profileEnsuredUid: string | null = null
 let dirtySlices = new Set<SliceKey>()
-let flushTimer: any = null
+let flushTimer: ReturnType<typeof setTimeout> | null = null
+let authTimeout: ReturnType<typeof setTimeout> | null = null
 let lastSentJson: Partial<Record<SliceKey, string>> = {}
+let sliceRevs: Partial<Record<SliceKey, number>> = {}
 let initialized = false
 
 function userProfileRef(uid: string) {
@@ -89,61 +136,94 @@ function sliceRef(uid: string, sliceKey: SliceKey) {
   return doc(db, 'users', uid, 'slices', sliceKey)
 }
 
-async function ensureUserProfile(user: User) {
+async function ensureUserProfile(user: User, force = false) {
+  if (!force && profileEnsuredUid === user.uid) return
   const ref = userProfileRef(user.uid)
-  const snap = await getDoc(ref)
-  if (!snap.exists()) {
-    await setDoc(ref, {
-      ownerId: user.uid,
-      email: user.email || '',
-      displayName: (user.displayName || 'کاربر ماه').slice(0, 80),
-      photoURL: (user.photoURL || '').slice(0, 400),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
-  } else {
-    await updateDoc(ref, {
-      displayName: (user.displayName || 'کاربر ماه').slice(0, 80),
-      photoURL: (user.photoURL || '').slice(0, 400),
-      updatedAt: serverTimestamp(),
-    })
+  const path = `users/${user.uid}`
+  try {
+    const snap = await getDoc(ref)
+    if (!snap.exists()) {
+      await setDoc(
+        ref,
+        buildUserProfileCreate(
+          {
+            uid: user.uid,
+            email: user.email,
+            displayName: user.displayName,
+            photoURL: user.photoURL,
+            schemaVersion: VERSION,
+            lastDevice: DEVICE_LABEL,
+          },
+          serverTimestamp()
+        )
+      )
+    } else {
+      await updateDoc(
+        ref,
+        buildUserProfileUpdate(
+          {
+            email: user.email,
+            displayName: user.displayName,
+            photoURL: user.photoURL,
+            schemaVersion: VERSION,
+            lastDevice: DEVICE_LABEL,
+          },
+          serverTimestamp()
+        )
+      )
+    }
+    profileEnsuredUid = user.uid
+  } catch (err) {
+    profileEnsuredUid = null
+    handleFirestoreError(err, OperationType.WRITE, path)
   }
 }
 
 async function pushSlice(uid: string, sliceKey: SliceKey, force = false): Promise<boolean> {
+  const user = auth.currentUser
+  if (user && user.uid === uid && profileEnsuredUid !== uid) {
+    await ensureUserProfile(user)
+  }
+
   const payload = extractSlicePayload(get(), sliceKey)
+  if (Object.keys(payload).length > MAX_PAYLOAD_KEYS) {
+    emit({ error: `تعداد کلیدهای بخش ${sliceKey} بیش از حد مجاز است.` })
+    return false
+  }
   const json = JSON.stringify(payload)
-  // Firestore doc hard limit guard (keep comfortably under 950 KB)
-  if (json.length > 900_000) {
-    emit({ error: `حجم بخش ${sliceKey} زیاد است؛ خلاصه‌تر ذخیره می‌شود.` })
+  if (utf8ByteLength(json) > MAX_SLICE_BYTES) {
+    emit({ error: `حجم بخش ${sliceKey} برای فضای ابری بیش از حد مجاز است.` })
     return false
   }
   if (!force && lastSentJson[sliceKey] === json) return false
 
   const ref = sliceRef(uid, sliceKey)
+  const path = `users/${uid}/slices/${sliceKey}`
   try {
     const existing = await getDoc(ref)
     if (!existing.exists()) {
-      await setDoc(ref, {
-        ownerId: uid,
-        sliceKey,
-        payload,
-        deviceId: DEVICE_ID,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      })
+      const rev = nextSliceRev(0, sliceRevs[sliceKey])
+      await setDoc(
+        ref,
+        buildSliceCreate(
+          { uid, sliceKey, payload, rev, deviceId: DEVICE_ID },
+          serverTimestamp()
+        )
+      )
+      sliceRevs[sliceKey] = rev
     } else {
-      await updateDoc(ref, {
-        payload,
-        deviceId: DEVICE_ID,
-        updatedAt: serverTimestamp(),
-      })
+      const existingData = existing.data()
+      const rev = nextSliceRev(existingData?.rev, sliceRevs[sliceKey])
+      await updateDoc(
+        ref,
+        buildSliceUpdate({ payload, rev, deviceId: DEVICE_ID }, serverTimestamp())
+      )
+      sliceRevs[sliceKey] = rev
     }
     lastSentJson[sliceKey] = json
     return true
   } catch (err) {
-    handleFirestoreError(err, OperationType.WRITE, `users/${uid}/slices/${sliceKey}`)
-    throw err
+    handleFirestoreError(err, OperationType.WRITE, path)
   }
 }
 
@@ -158,15 +238,15 @@ async function flushDirtySlices() {
       await pushSlice(uid, sk, false)
     }
     emit({ status: 'synced', lastSyncedAt: new Date().toISOString(), error: null })
-  } catch {
-    emit({ status: 'error', error: 'همگام‌سازی ناموفق بود. هنگام اتصال دوباره تلاش می‌شود.' })
+  } catch (err) {
+    emit({ status: 'error', error: describeFirestoreError(err, 'همگام‌سازی ناموفق بود. هنگام اتصال دوباره تلاش می‌شود.') })
   }
 }
 
 function schedulePush(slices: SliceKey[]) {
   if (!currentUid) return
   for (const sk of slices) dirtySlices.add(sk)
-  clearTimeout(flushTimer)
+  if (flushTimer) clearTimeout(flushTimer)
   flushTimer = setTimeout(() => {
     flushDirtySlices().catch(() => {})
   }, 1600)
@@ -187,8 +267,11 @@ function attachRealtime(uid: string) {
       snapshot.docChanges().forEach(change => {
         if (change.type !== 'added' && change.type !== 'modified') return
         const data = change.doc.data()
+        const sk = data?.sliceKey as SliceKey
+        if (SLICE_KEYS.includes(sk) && typeof data?.rev === 'number') {
+          sliceRevs[sk] = Math.max(sliceRevs[sk] || 0, Math.trunc(data.rev))
+        }
         if (!data || data.deviceId === DEVICE_ID) return
-        const sk = data.sliceKey as SliceKey
         if (!SLICE_KEYS.includes(sk)) return
         if (data.payload && typeof data.payload === 'object') {
           lastSentJson[sk] = JSON.stringify(data.payload)
@@ -201,8 +284,8 @@ function attachRealtime(uid: string) {
       }
     },
     err => {
-      handleFirestoreError(err, OperationType.LIST, `users/${uid}/slices`)
-      emit({ status: 'error', error: 'اتصال همگام‌سازی لحظه‌ای قطع شد.' })
+      logFirestoreError(err, OperationType.LIST, `users/${uid}/slices`)
+      emit({ status: 'error', error: describeFirestoreError(err, 'اتصال همگام‌سازی لحظه‌ای قطع شد.') })
     }
   )
 }
@@ -220,32 +303,54 @@ async function bootstrapUserSync(user: User) {
     error: null,
   })
   try {
-    await ensureUserProfile(user)
+    await ensureUserProfile(user, true)
     const q = query(collection(db, 'users', user.uid, 'slices'), where('ownerId', '==', user.uid), limit(20))
     const snap = await getDocs(q)
     if (snap.empty) {
-      // First device upload: push all local slices
       for (const sk of SLICE_KEYS) {
         await pushSlice(user.uid, sk, true)
       }
-      emit({ status: 'synced', lastSyncedAt: new Date().toISOString(), remoteSliceCount: SLICE_KEYS.length })
+      emit({
+        status: 'synced',
+        lastSyncedAt: new Date().toISOString(),
+        remoteSliceCount: SLICE_KEYS.length,
+        error: null,
+      })
     } else {
-      // Existing cloud account: pull all slices first
+      const present = new Set<SliceKey>()
       snap.forEach(d => {
         const data = d.data()
         const sk = data.sliceKey as SliceKey
-        if (SLICE_KEYS.includes(sk) && data.payload && typeof data.payload === 'object') {
-          lastSentJson[sk] = JSON.stringify(data.payload)
-          applyRemoteSlice(sk, data.payload)
+        if (SLICE_KEYS.includes(sk)) {
+          present.add(sk)
+          if (typeof data.rev === 'number') {
+            sliceRevs[sk] = Math.max(sliceRevs[sk] || 0, Math.trunc(data.rev))
+          }
+          if (data.payload && typeof data.payload === 'object') {
+            lastSentJson[sk] = JSON.stringify(data.payload)
+            applyRemoteSlice(sk, data.payload)
+          }
         }
       })
-      emit({ status: 'synced', lastSyncedAt: new Date().toISOString(), remoteSliceCount: snap.size })
+      // Upload any new slices introduced in newer app versions
+      for (const sk of SLICE_KEYS) {
+        if (!present.has(sk)) {
+          await pushSlice(user.uid, sk, true)
+          present.add(sk)
+        }
+      }
+      emit({
+        status: 'synced',
+        lastSyncedAt: new Date().toISOString(),
+        remoteSliceCount: present.size,
+        error: null,
+      })
     }
     attachRealtime(user.uid)
-  } catch (err: any) {
+  } catch (err) {
     emit({
       status: 'error',
-      error: err?.message?.includes('permission') ? 'دسترسی پایگاه‌داده تأیید نشد.' : 'خطا در اتصال اولیه به ابر.',
+      error: describeFirestoreError(err, 'خطا در اتصال اولیه به فضای ابری.'),
     })
   }
 }
@@ -259,15 +364,31 @@ export function initCloudSync() {
     schedulePush(dirty)
   })
 
+  // Unlock sign-in UI if Firebase Auth takes unusually long on restricted networks
+  authTimeout = setTimeout(() => {
+    if (!cloudState.authReady) {
+      emit({ authReady: true, status: 'signed-out' })
+    }
+  }, 4000)
+
   onAuthStateChanged(auth, user => {
+    if (authTimeout) {
+      clearTimeout(authTimeout)
+      authTimeout = null
+    }
     emit({ authReady: true })
     if (user) {
       bootstrapUserSync(user).catch(() => {})
     } else {
       currentUid = null
+      profileEnsuredUid = null
       lastSentJson = {}
+      sliceRevs = {}
       dirtySlices.clear()
-      clearTimeout(flushTimer)
+      if (flushTimer) {
+        clearTimeout(flushTimer)
+        flushTimer = null
+      }
       if (unsubSnapshot) {
         unsubSnapshot()
         unsubSnapshot = null
@@ -285,40 +406,56 @@ export function initCloudSync() {
 export async function signInWithGoogle() {
   emit({ status: 'syncing', error: null })
   try {
-    await signInWithPopup(auth, googleProvider)
+    await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver)
   } catch (err: any) {
-    const code = err?.code || ''
-    if (code === 'auth/popup-closed-by-user') {
+    const code = String(err?.code || '')
+    console.error('Google Sign-In Error:', code, err?.message || err)
+    const info = describeAuthError(code, typeof window !== 'undefined' ? window.location.hostname : '')
+    if (info.silent) {
       emit({ status: currentUid ? 'synced' : 'signed-out', error: null })
       return
     }
-    emit({
-      status: 'error',
-      error: code === 'auth/unauthorized-domain' ? 'دامنهٔ فعلی در تنظیمات Firebase مجاز نیست.' : 'ورود با حساب گوگل انجام نشد.',
-    })
+    emit({ status: 'error', error: info.message })
   }
 }
 
 export async function signOutCloud() {
-  clearTimeout(flushTimer)
+  if (flushTimer) {
+    clearTimeout(flushTimer)
+    flushTimer = null
+  }
   if (unsubSnapshot) {
     unsubSnapshot()
     unsubSnapshot = null
   }
+  currentUid = null
+  profileEnsuredUid = null
+  lastSentJson = {}
+  sliceRevs = {}
+  dirtySlices.clear()
   await signOut(auth)
 }
 
 export async function pushCloudNow() {
-  if (!currentUid) return
+  const user = auth.currentUser
+  if (!user || !currentUid) {
+    emit({ status: 'signed-out', error: 'ابتدا با حساب گوگل وارد شو.' })
+    return
+  }
   emit({ status: 'syncing', error: null })
   try {
-    await ensureUserProfile(auth.currentUser!)
+    await ensureUserProfile(user, true)
     for (const sk of SLICE_KEYS) {
       await pushSlice(currentUid, sk, true)
     }
-    emit({ status: 'synced', lastSyncedAt: new Date().toISOString(), error: null })
-  } catch {
-    emit({ status: 'error', error: 'ذخیره در ابر با خطا مواجه شد.' })
+    emit({
+      status: 'synced',
+      lastSyncedAt: new Date().toISOString(),
+      remoteSliceCount: SLICE_KEYS.length,
+      error: null,
+    })
+  } catch (err) {
+    emit({ status: 'error', error: describeFirestoreError(err, 'ذخیره در فضای ابری با خطا مواجه شد.') })
   }
 }
 
@@ -333,19 +470,23 @@ export async function pullCloudNow() {
       const data = d.data()
       const sk = data.sliceKey as SliceKey
       if (SLICE_KEYS.includes(sk) && data.payload && typeof data.payload === 'object') {
+        if (typeof data.rev === 'number') {
+          sliceRevs[sk] = Math.max(sliceRevs[sk] || 0, Math.trunc(data.rev))
+        }
         lastSentJson[sk] = JSON.stringify(data.payload)
         applyRemoteSlice(sk, data.payload)
         count++
       }
     })
     emit({ status: 'synced', lastSyncedAt: new Date().toISOString(), remoteSliceCount: count, error: null })
-  } catch {
-    emit({ status: 'error', error: 'بازیابی از ابر انجام نشد.' })
+  } catch (err) {
+    emit({ status: 'error', error: describeFirestoreError(err, 'بازیابی از فضای ابری انجام نشد.') })
   }
 }
 
 export function disposeCloudSync() {
   unsubSnapshot?.()
   unsubLocal?.()
-  clearTimeout(flushTimer)
+  if (flushTimer) clearTimeout(flushTimer)
+  if (authTimeout) clearTimeout(authTimeout)
 }
