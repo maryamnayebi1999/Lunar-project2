@@ -46,6 +46,7 @@ import {
   describeFirestoreError,
   MAX_PAYLOAD_KEYS,
   MAX_SLICE_BYTES,
+  mergeOfflineSlicePayload,
   nextSliceRev,
   sanitizeDeviceId,
   utf8ByteLength,
@@ -68,6 +69,9 @@ export interface CloudSyncState {
 }
 
 const DEVICE_ID_KEY = 'lunar:device-id'
+const DIRTY_QUEUE_KEY = 'lunar:dirty-slices'
+const SYNCED_HASH_KEY = 'lunar:synced-hashes'
+
 function getDeviceId(): string {
   try {
     let id = localStorage.getItem(DEVICE_ID_KEY)
@@ -79,6 +83,51 @@ function getDeviceId(): string {
   } catch {
     return sanitizeDeviceId(`dev_mem_${Math.random().toString(36).slice(2, 10)}`)
   }
+}
+
+function loadDirtyQueue(): Set<SliceKey> {
+  try {
+    const raw = localStorage.getItem(DIRTY_QUEUE_KEY)
+    if (!raw) return new Set()
+    const parsed = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return new Set()
+    return new Set(parsed.filter((k): k is SliceKey => SLICE_KEYS.includes(k)))
+  } catch {
+    return new Set()
+  }
+}
+
+function saveDirtyQueue(set: Set<SliceKey>) {
+  try {
+    if (set.size === 0) {
+      localStorage.removeItem(DIRTY_QUEUE_KEY)
+    } else {
+      localStorage.setItem(DIRTY_QUEUE_KEY, JSON.stringify(Array.from(set)))
+    }
+  } catch {}
+}
+
+function loadSyncedHashes(uid: string): Partial<Record<SliceKey, string>> {
+  try {
+    const raw = localStorage.getItem(`${SYNCED_HASH_KEY}:${uid}`)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw)
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveSyncedHash(uid: string, sk: SliceKey, json: string) {
+  try {
+    const cur = loadSyncedHashes(uid)
+    cur[sk] = String(json.length) + ':' + json.slice(0, 64) + ':' + json.slice(-64)
+    localStorage.setItem(`${SYNCED_HASH_KEY}:${uid}`, JSON.stringify(cur))
+  } catch {}
+}
+
+function hashOf(json: string): string {
+  return String(json.length) + ':' + json.slice(0, 64) + ':' + json.slice(-64)
 }
 
 function getDeviceLabel(): string {
@@ -119,9 +168,10 @@ export function useCloudSync(): CloudSyncState {
 
 let unsubSnapshot: (() => void) | null = null
 let unsubLocal: (() => void) | null = null
+let onlineHandler: (() => void) | null = null
 let currentUid: string | null = null
 let profileEnsuredUid: string | null = null
-let dirtySlices = new Set<SliceKey>()
+let dirtySlices = typeof window !== 'undefined' ? loadDirtyQueue() : new Set<SliceKey>()
 let flushTimer: ReturnType<typeof setTimeout> | null = null
 let authTimeout: ReturnType<typeof setTimeout> | null = null
 let lastSentJson: Partial<Record<SliceKey, string>> = {}
@@ -195,7 +245,11 @@ async function pushSlice(uid: string, sliceKey: SliceKey, force = false): Promis
     emit({ error: `حجم بخش ${sliceKey} برای فضای ابری بیش از حد مجاز است.` })
     return false
   }
-  if (!force && lastSentJson[sliceKey] === json) return false
+  if (!force && lastSentJson[sliceKey] === json) {
+    dirtySlices.delete(sliceKey)
+    saveDirtyQueue(dirtySlices)
+    return false
+  }
 
   const ref = sliceRef(uid, sliceKey)
   const path = `users/${uid}/slices/${sliceKey}`
@@ -221,6 +275,9 @@ async function pushSlice(uid: string, sliceKey: SliceKey, force = false): Promis
       sliceRevs[sliceKey] = rev
     }
     lastSentJson[sliceKey] = json
+    saveSyncedHash(uid, sliceKey, json)
+    dirtySlices.delete(sliceKey)
+    saveDirtyQueue(dirtySlices)
     return true
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, path)
@@ -229,9 +286,12 @@ async function pushSlice(uid: string, sliceKey: SliceKey, force = false): Promis
 
 async function flushDirtySlices() {
   if (!currentUid || !dirtySlices.size) return
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    emit({ status: 'error', error: 'اتصال اینترنت برقرار نیست؛ تغییرات پس از اتصال همگام می‌شوند.' })
+    return
+  }
   const uid = currentUid
   const batch = Array.from(dirtySlices)
-  dirtySlices.clear()
   emit({ status: 'syncing', error: null })
   try {
     for (const sk of batch) {
@@ -239,17 +299,19 @@ async function flushDirtySlices() {
     }
     emit({ status: 'synced', lastSyncedAt: new Date().toISOString(), error: null })
   } catch (err) {
+    // Keep dirtySlices intact so queued offline edits retry automatically when online
     emit({ status: 'error', error: describeFirestoreError(err, 'همگام‌سازی ناموفق بود. هنگام اتصال دوباره تلاش می‌شود.') })
   }
 }
 
 function schedulePush(slices: SliceKey[]) {
-  if (!currentUid) return
   for (const sk of slices) dirtySlices.add(sk)
+  saveDirtyQueue(dirtySlices)
+  if (!currentUid) return
   if (flushTimer) clearTimeout(flushTimer)
   flushTimer = setTimeout(() => {
     flushDirtySlices().catch(() => {})
-  }, 1600)
+  }, 1400)
 }
 
 function attachRealtime(uid: string) {
@@ -273,8 +335,12 @@ function attachRealtime(uid: string) {
         }
         if (!data || data.deviceId === DEVICE_ID) return
         if (!SLICE_KEYS.includes(sk)) return
+        // Never overwrite slices that have unpushed offline local edits
+        if (dirtySlices.has(sk)) return
         if (data.payload && typeof data.payload === 'object') {
-          lastSentJson[sk] = JSON.stringify(data.payload)
+          const json = JSON.stringify(data.payload)
+          lastSentJson[sk] = json
+          saveSyncedHash(uid, sk, json)
           applyRemoteSlice(sk, data.payload)
           appliedAny = true
         }
@@ -306,6 +372,8 @@ async function bootstrapUserSync(user: User) {
     await ensureUserProfile(user, true)
     const q = query(collection(db, 'users', user.uid, 'slices'), where('ownerId', '==', user.uid), limit(20))
     const snap = await getDocs(q)
+    const syncedHashes = loadSyncedHashes(user.uid)
+
     if (snap.empty) {
       for (const sk of SLICE_KEYS) {
         await pushSlice(user.uid, sk, true)
@@ -318,27 +386,55 @@ async function bootstrapUserSync(user: User) {
       })
     } else {
       const present = new Set<SliceKey>()
+      const slicesToPush: SliceKey[] = []
+
       snap.forEach(d => {
         const data = d.data()
         const sk = data.sliceKey as SliceKey
-        if (SLICE_KEYS.includes(sk)) {
-          present.add(sk)
-          if (typeof data.rev === 'number') {
-            sliceRevs[sk] = Math.max(sliceRevs[sk] || 0, Math.trunc(data.rev))
+        if (!SLICE_KEYS.includes(sk)) return
+        present.add(sk)
+        if (typeof data.rev === 'number') {
+          sliceRevs[sk] = Math.max(sliceRevs[sk] || 0, Math.trunc(data.rev))
+        }
+        if (!data.payload || typeof data.payload !== 'object') return
+
+        const localPayload = extractSlicePayload(get(), sk)
+        const localJson = JSON.stringify(localPayload)
+        const remoteJson = JSON.stringify(data.payload)
+        const lastKnownHash = syncedHashes[sk]
+        const remoteHash = hashOf(remoteJson)
+        const localModified =
+          dirtySlices.has(sk) || (lastKnownHash ? hashOf(localJson) !== lastKnownHash : localJson !== remoteJson)
+
+        if (localModified && localJson !== remoteJson) {
+          if (lastKnownHash && lastKnownHash === remoteHash) {
+            // Only this device changed while offline (remote is unchanged): keep local additions & deletions intact
+            slicesToPush.push(sk)
+          } else {
+            // Concurrent edits or first merge: combine local offline data with remote data without losing entries
+            const merged = mergeOfflineSlicePayload(localPayload, data.payload)
+            applyRemoteSlice(sk, merged)
+            slicesToPush.push(sk)
           }
-          if (data.payload && typeof data.payload === 'object') {
-            lastSentJson[sk] = JSON.stringify(data.payload)
-            applyRemoteSlice(sk, data.payload)
-          }
+        } else {
+          lastSentJson[sk] = remoteJson
+          saveSyncedHash(user.uid, sk, remoteJson)
+          applyRemoteSlice(sk, data.payload)
         }
       })
-      // Upload any new slices introduced in newer app versions
+
+      for (const sk of slicesToPush) {
+        await pushSlice(user.uid, sk, true)
+      }
+
+      // Upload any slices that don't exist in Firestore yet
       for (const sk of SLICE_KEYS) {
         if (!present.has(sk)) {
           await pushSlice(user.uid, sk, true)
           present.add(sk)
         }
       }
+
       emit({
         status: 'synced',
         lastSyncedAt: new Date().toISOString(),
@@ -364,6 +460,16 @@ export function initCloudSync() {
     schedulePush(dirty)
   })
 
+  onlineHandler = () => {
+    if (!currentUid) return
+    if (dirtySlices.size > 0) {
+      flushDirtySlices().catch(() => {})
+    } else if (auth.currentUser) {
+      bootstrapUserSync(auth.currentUser).catch(() => {})
+    }
+  }
+  window.addEventListener('online', onlineHandler)
+
   // Unlock sign-in UI if Firebase Auth takes unusually long on restricted networks
   authTimeout = setTimeout(() => {
     if (!cloudState.authReady) {
@@ -384,7 +490,7 @@ export function initCloudSync() {
       profileEnsuredUid = null
       lastSentJson = {}
       sliceRevs = {}
-      dirtySlices.clear()
+      // Keep dirtySlices queued in localStorage so edits made before signing in/reconnecting aren't lost
       if (flushTimer) {
         clearTimeout(flushTimer)
         flushTimer = null
@@ -432,7 +538,6 @@ export async function signOutCloud() {
   profileEnsuredUid = null
   lastSentJson = {}
   sliceRevs = {}
-  dirtySlices.clear()
   await signOut(auth)
 }
 
@@ -473,11 +578,15 @@ export async function pullCloudNow() {
         if (typeof data.rev === 'number') {
           sliceRevs[sk] = Math.max(sliceRevs[sk] || 0, Math.trunc(data.rev))
         }
-        lastSentJson[sk] = JSON.stringify(data.payload)
+        const json = JSON.stringify(data.payload)
+        lastSentJson[sk] = json
+        saveSyncedHash(currentUid!, sk, json)
         applyRemoteSlice(sk, data.payload)
+        dirtySlices.delete(sk)
         count++
       }
     })
+    saveDirtyQueue(dirtySlices)
     emit({ status: 'synced', lastSyncedAt: new Date().toISOString(), remoteSliceCount: count, error: null })
   } catch (err) {
     emit({ status: 'error', error: describeFirestoreError(err, 'بازیابی از فضای ابری انجام نشد.') })
@@ -487,6 +596,9 @@ export async function pullCloudNow() {
 export function disposeCloudSync() {
   unsubSnapshot?.()
   unsubLocal?.()
+  if (onlineHandler && typeof window !== 'undefined') {
+    window.removeEventListener('online', onlineHandler)
+  }
   if (flushTimer) clearTimeout(flushTimer)
   if (authTimeout) clearTimeout(authTimeout)
 }

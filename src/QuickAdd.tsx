@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useLunar, gain } from './store'
-import { parseAssistant, parseFin } from './parse'
+import { parseAssistant } from './parse'
+import { normalizeFinCats, parseFinWithCats } from './financeHelpers'
 import { aiAssistant } from './ai'
 import { todayIso, fa, money } from './jalali'
 import { sfx, floatEmoji } from './fx'
@@ -24,7 +25,9 @@ export function QuickAdd({ onClose }: { onClose: () => void }) {
   if (!r && t.trim()) {
     r = parseAssistant(t, s)
     if (!r.apply && r.text.startsWith('هنوز')) {
-      const f = /خرج|هزینه|درآمد|تومان|تومن|میلیون|هزار|حقوق|واریز/.test(t) ? parseFin(t) : null
+      const f = /خرج|هزینه|درآمد|تومان|تومن|میلیون|هزار|حقوق|واریز/.test(t)
+        ? parseFinWithCats(t, normalizeFinCats(s.finCats))
+        : null
       r = f
         ? {
             kind: f.type === 'in' ? 'درآمد' : 'هزینه',

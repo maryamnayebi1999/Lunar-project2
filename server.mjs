@@ -26,6 +26,22 @@ ${profileContext.trim().slice(0, 2500)}` : "";
 \u06F3) \u0647\u0631\u06AF\u0632 \u0628\u0631\u0646\u062F The Ordinary \u06CC\u0627 \u0645\u062D\u0635\u0648\u0644\u0627\u062A \u062A\u06A9\u0631\u0627\u0631\u06CC \u0631\u0627 \u062F\u0631 \u0631\u0648\u062A\u06CC\u0646 \u067E\u0648\u0633\u062A\u06CC \u067E\u06CC\u0634\u0646\u0647\u0627\u062F \u0646\u062F\u0647.
 \u06F4) \u0647\u06CC\u0686 \u062A\u0648\u0635\u06CC\u0647\u0654 \u0645\u0627\u0644\u06CC \u06CC\u0627 \u0633\u0631\u0645\u0627\u06CC\u0647\u200C\u06AF\u0630\u0627\u0631\u06CC \u062A\u062E\u0635\u0635\u06CC \u0646\u062F\u0647\u061B \u0641\u0642\u0637 \u0627\u0644\u06AF\u0648\u0647\u0627\u06CC \u0628\u0648\u062F\u062C\u0647\u0654 \u0631\u0648\u0632\u0645\u0631\u0647 \u0631\u0627 \u062A\u062D\u0644\u06CC\u0644 \u06A9\u0646.${profilePart}`;
 }
+function normalizeThinking(val, fallback) {
+  return val === "minimal" || val === "low" || val === "medium" ? val : fallback;
+}
+function parseJsonPayload(raw) {
+  const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const i = cleaned.indexOf("{");
+    const j = cleaned.lastIndexOf("}");
+    if (i >= 0 && j > i) {
+      return JSON.parse(cleaned.slice(i, j + 1));
+    }
+    throw new Error("\u067E\u0627\u0633\u062E \u0642\u0627\u0628\u0644\u200C\u062A\u0628\u062F\u06CC\u0644 \u0628\u0647 JSON \u0646\u0628\u0648\u062F.");
+  }
+}
 async function runWithRetry(fn, tries = 2) {
   let lastErr;
   for (let i = 0; i < tries; i++) {
@@ -43,6 +59,7 @@ async function runWithRetry(fn, tries = 2) {
 function sendAiError(res, err) {
   const status = Number(err?.status || err?.statusCode || 0);
   const msg = String(err?.message || "\u062E\u0637\u0627 \u062F\u0631 \u0627\u0631\u062A\u0628\u0627\u0637 \u0628\u0627 \u0633\u0631\u0648\u06CC\u0633 \u0647\u0648\u0634 \u0645\u0635\u0646\u0648\u0639\u06CC");
+  console.error("[AI API Error]", status || 500, msg.slice(0, 300));
   if (status === 401 || status === 403 || msg.includes("API_KEY_INVALID") || msg.includes("PERMISSION_DENIED")) {
     return res.status(401).json({ error: "\u06A9\u0644\u06CC\u062F \u0647\u0648\u0634 \u0645\u0635\u0646\u0648\u0639\u06CC \u0645\u0639\u062A\u0628\u0631 \u0646\u06CC\u0633\u062A. \u0622\u0646 \u0631\u0627 \u062F\u0631 \u0628\u062E\u0634 \u062A\u0646\u0638\u06CC\u0645\u0627\u062A/Secrets \u0628\u0631\u0631\u0633\u06CC \u06A9\u0646." });
   }
@@ -70,7 +87,7 @@ async function start() {
     const jalaliDate = typeof req.body?.jalaliDate === "string" ? req.body.jalaliDate : void 0;
     const profileContext = typeof req.body?.profileContext === "string" ? req.body.profileContext : void 0;
     const history = Array.isArray(req.body?.history) ? req.body.history.slice(-8) : [];
-    const thinking = req.body?.thinking === "low" || req.body?.thinking === "medium" || req.body?.thinking === "minimal" ? req.body.thinking : "low";
+    const thinking = normalizeThinking(req.body?.thinking, "minimal");
     const inputText = history.length ? history.map((m) => `${m.role === "user" ? "\u06A9\u0627\u0631\u0628\u0631" : "\u0645\u0627\u0647"}: ${String(m.text || "").slice(0, 500)}`).join("\n") + `
 \u06A9\u0627\u0631\u0628\u0631: ${prompt.slice(0, 3e3)}` : prompt.slice(0, 4e3);
     try {
@@ -102,35 +119,28 @@ async function start() {
     const todayIso = typeof req.body?.todayIso === "string" ? req.body.todayIso : void 0;
     const jalaliDate = typeof req.body?.jalaliDate === "string" ? req.body.jalaliDate : void 0;
     const profileContext = typeof req.body?.profileContext === "string" ? req.body.profileContext : void 0;
+    const thinking = normalizeThinking(req.body?.thinking, "minimal");
     try {
       const interaction = await runWithRetry(
         () => ai.interactions.create({
           model: MODEL,
           input: prompt.slice(0, 5e3),
           system_instruction: lunarSystem(todayIso, jalaliDate, profileContext) + "\n\u0641\u0642\u0637 \u06CC\u06A9 JSON \u0645\u0639\u062A\u0628\u0631 \u0628\u0631\u06AF\u0631\u062F\u0627\u0646 \u0648 \u0647\u06CC\u0686 \u0645\u062A\u0646 \u0627\u0636\u0627\u0641\u0647\u200C\u0627\u06CC \u062E\u0627\u0631\u062C \u0627\u0632 JSON \u0646\u0646\u0648\u06CC\u0633.",
-          generation_config: { thinking_level: "low" },
+          generation_config: { thinking_level: thinking },
           response_format: schema ? { type: "text", mime_type: "application/json", schema } : { type: "text", mime_type: "application/json" },
           store: false
         })
       );
       const raw = (interaction.output_text || "").trim();
       if (!raw) return res.status(502).json({ error: "\u067E\u0627\u0633\u062E \u0633\u0627\u062E\u062A\u0627\u0631\u06CC\u0627\u0641\u062A\u0647 \u062F\u0631\u06CC\u0627\u0641\u062A \u0646\u0634\u062F." });
-      let data;
-      try {
-        data = JSON.parse(raw);
-      } catch {
-        const i = raw.indexOf("{");
-        const j = raw.lastIndexOf("}");
-        if (i >= 0 && j > i) {
-          data = JSON.parse(raw.slice(i, j + 1));
-        } else {
-          throw new Error("\u067E\u0627\u0633\u062E \u0642\u0627\u0628\u0644\u200C\u062A\u0628\u062F\u06CC\u0644 \u0628\u0647 JSON \u0646\u0628\u0648\u062F.");
-        }
-      }
+      const data = parseJsonPayload(raw);
       return res.json({ data });
     } catch (err) {
       return sendAiError(res, err);
     }
+  });
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "\u0645\u0633\u06CC\u0631 API \u067E\u06CC\u062F\u0627 \u0646\u0634\u062F." });
   });
   if (!isProd) {
     const { createServer } = await import("vite");
@@ -143,8 +153,11 @@ async function start() {
     const distDir = path.join(__dirname, "dist");
     if (fs.existsSync(distDir)) {
       app.use(express.static(distDir));
-      app.get("*", (_req, res) => {
-        res.sendFile(path.join(distDir, "index.html"));
+      app.use((req, res, next) => {
+        if (req.method === "GET" && !req.path.startsWith("/api/")) {
+          return res.sendFile(path.join(distDir, "index.html"));
+        }
+        next();
       });
     }
   }

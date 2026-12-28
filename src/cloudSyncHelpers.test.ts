@@ -12,6 +12,7 @@ import {
   MAX_REV,
   MAX_SCHEMA_VERSION,
   MAX_SLICE_BYTES,
+  mergeOfflineSlicePayload,
   nextSliceRev,
   sanitizeDeviceId,
   utf8ByteLength,
@@ -158,4 +159,27 @@ test('auth and firestore error formatters return clear Persian guidance', () => 
 
   assert.ok(describeFirestoreError(new Error('Missing or insufficient permissions')).includes('رد شد'))
   assert.ok(describeFirestoreError(new Error('the client is offline')).includes('اینترنت'))
+})
+
+test('mergeOfflineSlicePayload preserves offline additions without losing remote items', () => {
+  const local = {
+    fin: [{ id: 200, amount: 500000, cat: 'کلینیک زیبایی', note: 'آفلاین' }],
+    finCats: ['خوراک', 'کلینیک زیبایی'],
+    budgets: { 'کلینیک زیبایی': 4000000 },
+    installments: [{ id: 10, title: 'وام', amount: 2000000, totalCount: 12, paidCount: 3 }],
+  }
+  const remote = {
+    fin: [{ id: 100, amount: 150000, cat: 'خوراک', note: 'آنلاین قبلی' }],
+    finCats: ['خوراک', 'حمل‌ونقل'],
+    budgets: { خوراک: 3000000 },
+    installments: [],
+  }
+  const merged = mergeOfflineSlicePayload(local, remote)
+  assert.equal(merged.fin.length, 2)
+  assert.equal(merged.fin[0].id, 200)
+  assert.equal(merged.fin[1].id, 100)
+  assert.deepEqual(merged.finCats, ['خوراک', 'کلینیک زیبایی', 'حمل‌ونقل'])
+  assert.equal(merged.budgets['کلینیک زیبایی'], 4000000)
+  assert.equal(merged.budgets['خوراک'], 3000000)
+  assert.equal(merged.installments.length, 1)
 })

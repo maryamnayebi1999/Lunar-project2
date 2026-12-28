@@ -9,12 +9,12 @@ import { hashPin } from './Lock'
 import { aiAssistant, askJson } from './ai'
 import { AiBtn } from './AiText'
 import { Lookup, CoverImg } from './Lookup'
-import { FinExtra } from './FinExtra'
 import { setNoise, noiseKind, setNoiseVol } from './noise'
-import { parseFin, parseAmount, CAT_LIST, parseAssistant } from './parse'
-import { extractShoppingFromMeals, smartFinanceInsights, smartLibraryInsights } from './smart'
+import { parseAssistant } from './parse'
+import { extractShoppingFromMeals, smartLibraryInsights } from './smart'
 import { TRACKS, playSynth, playRadio, toggleMusic, pauseMusic, toggleMinMusic, closeMusic, setMusicVolume, setSleepTimer, useMusic, musicState } from './music'
 import { CloudAccountCard } from './CloudAccountCard'
+export { Finance } from './FinanceSection'
 
 export function Library() {
   const [s, up] = useLunar()
@@ -447,179 +447,6 @@ export function Beauty() {
           </Card>
         </>
       )}
-    </>
-  )
-}
-
-function evalMath(expr: string): string {
-  const s = en(expr).replace(/×/g, '*').replace(/÷/g, '/').replace(/\s+/g, '')
-  if (!/^[0-9+\-*/().]+$/.test(s)) return 'نامعتبر'
-  try {
-    // Safe recursive-descent arithmetic evaluator (no eval/Function)
-    let i = 0
-    const parseExpr = (): number => {
-      let v = parseTerm()
-      while (s[i] === '+' || s[i] === '-') {
-        const op = s[i++]
-        const r = parseTerm()
-        v = op === '+' ? v + r : v - r
-      }
-      return v
-    }
-    const parseTerm = (): number => {
-      let v = parseFactor()
-      while (s[i] === '*' || s[i] === '/') {
-        const op = s[i++]
-        const r = parseFactor()
-        v = op === '*' ? v * r : v / r
-      }
-      return v
-    }
-    const parseFactor = (): number => {
-      if (s[i] === '(') {
-        i++
-        const v = parseExpr()
-        if (s[i++] !== ')') throw new Error('paren')
-        return v
-      }
-      if (s[i] === '-') {
-        i++
-        return -parseFactor()
-      }
-      const m = s.slice(i).match(/^\d+(?:\.\d+)?/)
-      if (!m) throw new Error('num')
-      i += m[0].length
-      return parseFloat(m[0])
-    }
-    const val = parseExpr()
-    if (i !== s.length || !Number.isFinite(val)) return 'نامعتبر'
-    return fa(Number(val.toFixed(4)).toString())
-  } catch {
-    return 'نامعتبر'
-  }
-}
-
-export function Finance() {
-  const [s, up] = useLunar()
-  const [txt, setTxt] = useState('')
-  const [err, setErr] = useState('')
-  const [calc, setCalc] = useState('')
-  const [res, setRes] = useState('')
-  const jm = isoToJ(todayIso())
-  const mon = s.fin.filter((x: any) => {
-    const j = isoToJ(x.date)
-    return j[0] === jm[0] && j[1] === jm[1]
-  })
-  const by: Record<string, number> = {}
-  mon.filter((x: any) => x.type === 'out').forEach((x: any) => {
-    by[x.cat] = (by[x.cat] || 0) + x.amount
-  })
-  const fi = smartFinanceInsights(s)
-
-  const add = () => {
-    const p = parseFin(txt)
-    if (!p) {
-      setErr('مبلغ را نفهمیدم. مثال: «۲ میلیون و ۵۰۰ هزار خرج ناهار» یا «۳۰۰ هزار اسنپ»')
-      return
-    }
-    setErr('')
-    up(d => {
-      d.fin.unshift({ id: Date.now(), date: todayIso(), ...p })
-    })
-    setTxt('')
-    sfx.tap()
-    gain(3)
-  }
-
-  return (
-    <>
-      <Card title="ثبت سریع مالی">
-        <div className="row">
-          <input className="inp" placeholder="مثلاً: ۲ میلیون و ۵۰۰ هزار خرج ناهار" value={txt} onChange={e => { setTxt(e.target.value); setErr('') }} onKeyDown={e => e.key === 'Enter' && add()} />
-          <button className="btn" onClick={add}>ثبت</button>
-        </div>
-        {err && <small className="warn" style={{ display: 'block', marginTop: 4 }}>{err}</small>}
-        <small>مبالغ به تومان؛ دسته و درآمد/هزینه خودکار تشخیص داده می‌شود.</small>
-      </Card>
-
-      <Card title={'خلاصهٔ هوشمند ' + JMONTHS[jm[1] - 1]}>
-        <div className="grid2">
-          <div>
-            <small>درآمد</small>
-            <h3 className="pos num">{money(fi.inc)}</h3>
-          </div>
-          <div>
-            <small>هزینه</small>
-            <h3 className="neg num">{money(fi.out)}</h3>
-          </div>
-          <div>
-            <small>پیش‌بینی پایان ماه</small>
-            <h3 className="num">{fi.out > 0 ? money(fi.projected) : '—'}</h3>
-          </div>
-          <div>
-            <small>سقف ایمن روزانه</small>
-            <h3 className="gold num">{fi.safeDaily > 0 ? money(fi.safeDaily) : '—'}</h3>
-          </div>
-        </div>
-        {fi.tips.map(t => (
-          <p key={t} className="tip">
-            {t}
-          </p>
-        ))}
-      </Card>
-
-      <FinExtra />
-
-      <Card title="بودجهٔ دسته‌ها">
-        {CAT_LIST.map(c => {
-          const b = s.budgets[c] || 0
-          const u = by[c] || 0
-          const over = b > 0 && u > b
-          return (
-            <div key={c} className="catrow">
-              <div className="row between">
-                <span>{c}</span>
-                <small className={'num' + (over ? ' warn' : '')}>
-                  {money(u)}
-                  {b > 0 ? ' / ' + money(b) : ''}
-                </small>
-              </div>
-              <div className="meter">
-                <i style={{ width: Math.min(100, b ? (u / b) * 100 : (u / Math.max(1, fi.out)) * 100) + '%', background: over ? '#ff7b9c' : '' }} />
-              </div>
-              <input className="inp sm num" inputMode="numeric" placeholder="سقف ماه (تومان)" value={b ? fa(b) : ''} onChange={e => up(d => { d.budgets[c] = parseAmount(e.target.value) })} />
-              {over && <small className="warn">از سقف عبور کردی؛ حواست به بقیهٔ ماه باشد.</small>}
-            </div>
-          )
-        })}
-      </Card>
-
-      <Card title="ماشین‌حساب">
-        <div className="row">
-          <input className="inp num" inputMode="decimal" value={calc} onChange={e => setCalc(e.target.value)} onKeyDown={e => e.key === 'Enter' && setRes(evalMath(calc))} placeholder="۱۲۰۰۰۰ + ۳۵۰۰۰" />
-          <button className="btn" onClick={() => setRes(evalMath(calc))}>=</button>
-        </div>
-        {res && <h3 className="num" style={{ marginTop: 8 }}>{res}</h3>}
-      </Card>
-
-      <Card title="آخرین تراکنش‌ها">
-        {s.fin.slice(0, 15).map((x: any) => (
-          <div className="item" key={x.id}>
-            <div className="grow">
-              <b>{x.note}</b>
-              <small>
-                {x.cat} · {fmtJ(x.date)}
-              </small>
-            </div>
-            <span className={'num ' + (x.type === 'in' ? 'pos' : 'neg')}>
-              {x.type === 'in' ? '+' : '−'}
-              {money(x.amount)}
-            </span>
-            <button className="x" onClick={() => up(d => { d.fin = d.fin.filter((k: any) => k.id !== x.id) })}>✕</button>
-          </div>
-        ))}
-        {s.fin.length === 0 && <Empty t="هنوز تراکنشی نیست." />}
-      </Card>
     </>
   )
 }

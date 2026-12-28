@@ -167,3 +167,61 @@ export function describeFirestoreError(err: unknown, fallback = 'ذخیره در
   }
   return fallback
 }
+
+function mergeArrayByKey(
+  localArr: any[],
+  remoteArr: any[],
+  keyOf: (item: any) => string | null
+): any[] {
+  const out: any[] = []
+  const seen = new Set<string>()
+  for (const item of localArr) {
+    const k = keyOf(item)
+    if (k !== null) {
+      if (seen.has(k)) continue
+      seen.add(k)
+    }
+    out.push(item)
+  }
+  for (const item of remoteArr) {
+    const k = keyOf(item)
+    if (k !== null) {
+      if (seen.has(k)) continue
+      seen.add(k)
+    }
+    out.push(item)
+  }
+  return out
+}
+
+function mergeRecord(localObj: Record<string, any>, remoteObj: Record<string, any>, depth = 0): Record<string, any> {
+  if (depth > 3) return { ...remoteObj, ...localObj }
+  const out: Record<string, any> = { ...remoteObj }
+  for (const [k, v] of Object.entries(localObj)) {
+    const rv = out[k]
+    if (Array.isArray(v) && Array.isArray(rv)) {
+      out[k] = mergeArrayByKey(v, rv, item => {
+        if (item && typeof item === 'object' && 'id' in item) return `id:${String(item.id)}`
+        if (typeof item === 'string' || typeof item === 'number') return `v:${String(item)}`
+        return null
+      })
+    } else if (v && typeof v === 'object' && !Array.isArray(v) && rv && typeof rv === 'object' && !Array.isArray(rv)) {
+      out[k] = mergeRecord(v, rv, depth + 1)
+    } else {
+      out[k] = v
+    }
+  }
+  return out
+}
+
+/**
+ * Merges a locally modified (offline) slice payload with the remote cloud payload,
+ * preserving offline additions/edits on top of remote records instead of wiping them.
+ */
+export function mergeOfflineSlicePayload(
+  localPayload: Record<string, any>,
+  remotePayload: Record<string, any>
+): Record<string, any> {
+  return mergeRecord(localPayload || {}, remotePayload || {}, 0)
+}
+

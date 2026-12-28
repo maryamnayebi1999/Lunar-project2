@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react'
 import { todayIso, addDays } from './jalali'
 import { ROYA_PROFILE_DEFAULT } from './profile'
 import { DEFAULT_PLANNER_WIDGETS } from './plannerDefaults'
+import { CAT_LIST } from './parse'
+import { normalizeFinCats, normalizeInstallments } from './financeHelpers'
 
 export const KEY = 'lunar:state'
 export const VERSION = 5
@@ -14,7 +16,7 @@ const SLICE_FIELDS: Record<SliceKey, string[]> = {
   core: ['v', 'xp', 'coins', 'streak', 'best', 'lastDay', 'ach', 'owned', 'frame', 'pet', 'claimed', 'countdown', 'city', 'seen', 'quick'],
   planning: ['tasks', 'events', 'goals', 'focus', 'reviews', 'shop', 'meals'],
   life: ['journal', 'notes', 'stickers', 'habits', 'health', 'water', 'meds', 'cycle', 'skin', 'routine', 'routineDone', 'products'],
-  knowledge: ['books', 'shows', 'follows', 'yearGoal', 'fin', 'budgets', 'savings', 'roya'],
+  knowledge: ['books', 'shows', 'follows', 'yearGoal', 'fin', 'finCats', 'budgets', 'installments', 'savings', 'roya'],
   planner: ['planner'],
   settings: ['settings', 'hotPos', 'objPos'],
 }
@@ -148,7 +150,9 @@ export const defaults = (): S => ({
   skin: {},
   gallery: [],
   fin: [],
+  finCats: [...CAT_LIST],
   budgets: {},
+  installments: [],
   shop: [],
   meals: {},
   meds: [],
@@ -245,6 +249,8 @@ export function migrate(o: any): S {
   }
   m.roya = mergeDeep(d.roya, o.roya)
   m.planner = mergeDeep(d.planner, o.planner)
+  m.finCats = o.finCats !== undefined ? normalizeFinCats(o.finCats) : [...CAT_LIST]
+  m.installments = normalizeInstallments(o.installments)
   const ids = new Set((m.settings.widgets || []).map((x: any) => x.id))
   for (const w of d.settings.widgets) if (!ids.has(w.id)) m.settings.widgets.push(w)
   m.cycle = { ...d.cycle, ...m.cycle }
