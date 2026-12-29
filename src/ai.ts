@@ -8,7 +8,24 @@ const listeners = new Set<() => void>()
 
 const AI_TIMEOUT_MS = 45_000
 const STATIC_HOST_MSG =
-  'سرویس هوش مصنوعی نیاز به سرور فعال دارد و در نسخهٔ استاتیک گیت‌هاب‌پیجز در دسترس نیست. لطفاً از نسخهٔ اصلی AI Studio استفاده کن.'
+  'برای فعال شدن هوش مصنوعی در گیت‌هاب‌پیجز، آدرس عمومی سرور پابلیش‌شدهٔ برنامه را در متغیر VITE_AI_API_BASE در تنظیمات GitHub Actions قرار بده.'
+
+function resolveAiBase(): string {
+  const raw = String((import.meta as any)?.env?.VITE_AI_API_BASE || '').trim()
+  if (!raw) return ''
+  try {
+    const u = new URL(raw)
+    if (u.protocol === 'https:' || u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
+      return u.origin + u.pathname.replace(/\/+$/, '')
+    }
+  } catch {
+    // Ignore invalid URL and fall back to same-origin
+  }
+  return ''
+}
+
+const AI_BASE = resolveAiBase()
+const aiUrl = (path: string) => (AI_BASE ? `${AI_BASE}${path}` : path)
 
 export const aiReady = () => _ready !== false
 
@@ -21,7 +38,7 @@ async function fetchAi(path: string, init?: RequestInit): Promise<Response> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), AI_TIMEOUT_MS)
   try {
-    return await fetch(path, { ...init, signal: ctrl.signal })
+    return await fetch(aiUrl(path), { ...init, signal: ctrl.signal })
   } catch (err: any) {
     if (err?.name === 'AbortError') {
       throw new Error('پاسخ هوش مصنوعی طولانی شد. لطفاً یک بار دیگر تلاش کن.')

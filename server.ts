@@ -81,15 +81,86 @@ function sendAiError(res: express.Response, err: any) {
   return res.status(status >= 400 && status < 600 ? status : 500).json({ error: msg.slice(0, 220) })
 }
 
+const DEFAULT_ALLOWED_ORIGINS = [
+  'https://maryamnayebi1999.github.io',
+]
+
+function buildAllowedOrigins(): Set<string> {
+  const set = new Set<string>(DEFAULT_ALLOWED_ORIGINS)
+  const extra = (process.env.ALLOWED_AI_ORIGINS || '')
+    .split(',')
+    .map(s => s.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+  for (const o of extra) {
+    try {
+      const u = new URL(o)
+      if (u.protocol === 'https:' || u.hostname === 'localhost' || u.hostname === '127.0.0.1') {
+        set.add(u.origin)
+      }
+    } catch {
+      // Ignore malformed origins
+    }
+  }
+  if (!isProd) {
+    set.add('http://localhost:3000')
+    set.add('http://127.0.0.1:3000')
+  }
+  return set
+}
+
+const allowedOrigins = buildAllowedOrigins()
+const RATE_WINDOW_MS = 60_000
+const RATE_MAX_REQ = 30
+const ipHits = new Map<string, { count: number; resetAt: number }>()
+
+function checkRateLimit(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const now = Date.now()
+  if (ipHits.size > 500) {
+    for (const [k, v] of ipHits) {
+      if (now >= v.resetAt) ipHits.delete(k)
+    }
+  }
+  const key = req.ip || req.socket.remoteAddress || 'unknown'
+  const entry = ipHits.get(key)
+  if (!entry || now >= entry.resetAt) {
+    ipHits.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS })
+    return next()
+  }
+  if (entry.count >= RATE_MAX_REQ) {
+    return res.status(429).json({ error: 'تعداد درخواست‌های هوش مصنوعی زیاد است. لطفاً یک دقیقه صبر کن.' })
+  }
+  entry.count += 1
+  return next()
+}
+
 async function start() {
   const app = express()
+  app.set('trust proxy', 1)
   app.use(express.json({ limit: '1mb' }))
+
+  app.use('/api', (req, res, next) => {
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : ''
+    res.setHeader('Vary', 'Origin')
+    if (origin && allowedOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin)
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+      res.setHeader('Access-Control-Max-Age', '86400')
+    }
+    if (req.method === 'OPTIONS') {
+      if (origin && !allowedOrigins.has(origin)) {
+        return res.status(403).end()
+      }
+      return res.status(204).end()
+    }
+    next()
+  })
 
   app.get('/api/ai/status', (_req, res) => {
     res.json({ configured: Boolean(ai), model: MODEL })
   })
 
-  app.post('/api/ai/text', async (req, res) => {
+  app.post('/api/ai/text', checkRateLimit, async (req, res) => {
     if (!ai) {
       return res.status(503).json({ error: 'سرویس هوش مصنوعی پیکربندی نشده است.' })
     }
@@ -128,7 +199,7 @@ async function start() {
     }
   })
 
-  app.post('/api/ai/json', async (req, res) => {
+  app.post('/api/ai/json', checkRateLimit, async (req, res) => {
     if (!ai) {
       return res.status(503).json({ error: 'سرویس هوش مصنوعی پیکربندی نشده است.' })
     }

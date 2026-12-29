@@ -40,6 +40,8 @@ jobs:
           npx tsx --test src/profile.test.ts src/plannerDefaults.test.ts src/cloudSyncHelpers.test.ts src/financeHelpers.test.ts
 
       - name: Build static site for GitHub Pages
+        env:
+          VITE_AI_API_BASE: ${{ vars.VITE_AI_API_BASE || '' }}
         run: |
           npm run build:pages
           rm -rf dist/assets/aistudio
