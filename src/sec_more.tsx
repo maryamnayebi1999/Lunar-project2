@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
+import { BookOpen, Film, Tv, Search, Plus } from 'lucide-react'
 import { useLunar, gain, level, titleOf, frameFor, downloadBackup, restoreFile, usageBytes, backupJson, replace as replaceState, resetAll, quota } from './store'
 import { Card, Empty, Chips, shrink } from './ui'
 import { fa, en, todayIso, addDays, fmtJ, money, isoToJ, parseIso, JMONTHS } from './jalali'
@@ -9,6 +10,7 @@ import { hashPin } from './Lock'
 import { aiAssistant, askJson } from './ai'
 import { AiBtn } from './AiText'
 import { Lookup, CoverImg } from './Lookup'
+import { addBookToLibraryAndShelf, normalizeFaText, removeBookEverywhere, syncBookReadingProgress } from './libraryHelpers'
 import { setNoise, noiseKind, setNoiseVol } from './noise'
 import { parseAssistant } from './parse'
 import { extractShoppingFromMeals, smartLibraryInsights } from './smart'
@@ -19,12 +21,51 @@ export { Finance } from './FinanceSection'
 export function Library() {
   const [s, up] = useLunar()
   const [tab, setTab] = useState('books')
-  const [f, setF] = useState<any>({ title: '', author: '', pages: '', genre: '' })
+  const [f, setF] = useState<any>({ title: '', author: '', pages: '', genre: '', cover: '', kind: 'movie' })
+  const [shelfFilter, setShelfFilter] = useState('')
+  const [showFilter, setShowFilter] = useState('')
   const lib = smartLibraryInsights(s)
+
+  const normFilter = normalizeFaText(shelfFilter)
+  const filteredBooks = (s.books || []).filter((b: any) =>
+    !normFilter ||
+    normalizeFaText(b.title).includes(normFilter) ||
+    normalizeFaText(b.author).includes(normFilter) ||
+    normalizeFaText(b.genre).includes(normFilter)
+  )
+
+  const normShowFilter = normalizeFaText(showFilter)
+  const filteredShows = (s.shows || []).filter((b: any) =>
+    !normShowFilter ||
+    normalizeFaText(b.title).includes(normShowFilter) ||
+    normalizeFaText(b.genre).includes(normShowFilter)
+  )
 
   return (
     <>
-      <Chips opts={[['books', '📚 کتاب‌ها'], ['shows', '🎬 تماشا']]} val={tab} on={setTab} />
+      <div className="lib-tab-row" role="tablist" aria-label="بخش‌های کتابخانه و تماشا">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'books'}
+          className={'chip lib-tab-btn' + (tab === 'books' ? ' on' : '')}
+          onClick={() => setTab('books')}
+        >
+          <BookOpen size={15} />
+          <span>کتاب‌ها ({fa((s.books || []).length)})</span>
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'shows'}
+          className={'chip lib-tab-btn' + (tab === 'shows' ? ' on' : '')}
+          onClick={() => setTab('shows')}
+        >
+          <Film size={15} />
+          <span>فیلم و سریال ({fa((s.shows || []).length)})</span>
+        </button>
+      </div>
+
       {tab === 'books' ? (
         <>
           <Card title="هدف سالانهٔ مطالعه">
@@ -53,46 +94,77 @@ export function Library() {
               compact
               label="پیشنهاد کتاب بر اساس سلیقهٔ من"
               build={() => {
-                const titles = s.books.map((b: any) => `${b.title} (${b.author || ''})`).slice(0, 12).join('، ')
+                const titles = (s.books || []).map((b: any) => `${b.title} (${b.author || ''})`).slice(0, 12).join('، ')
                 return `کتاب‌های فعلی کاربر: ${titles || 'هنوز ثبت نشده'}. بر این اساس ۳ کتاب خواندنی با ذکر یک جمله دلیل معرفی کن.`
               }}
             />
           </Card>
-          <Card title="کتاب تازه">
-            <input className="inp" placeholder="عنوان" value={f.title} onChange={e => setF({ ...f, title: e.target.value })} />
-            <div className="row">
+
+          <Card title="افزودن کتاب تازه (همگام با قفسهٔ صفحهٔ خانه)">
+            <input className="inp" placeholder="نام کتاب…" value={f.title} onChange={e => setF({ ...f, title: e.target.value })} />
+            <div className="row" style={{ marginTop: 6 }}>
               <input className="inp" placeholder="نویسنده" value={f.author} onChange={e => setF({ ...f, author: e.target.value })} />
-              <input className="inp num" style={{ width: 92 }} placeholder="صفحه" inputMode="numeric" value={f.pages} onChange={e => setF({ ...f, pages: e.target.value })} />
+              <input className="inp num" style={{ width: 98 }} placeholder="تعداد صفحه" inputMode="numeric" value={f.pages} onChange={e => setF({ ...f, pages: e.target.value })} />
             </div>
-            <button
-              className="btn"
-              onClick={() => {
-                if (!f.title.trim()) return
-                up(d => {
-                  d.books.push({ id: Date.now(), title: f.title.trim(), author: f.author, pages: +en(f.pages) || 0, page: 0, status: 'want', fav: false })
-                })
-                setF({ title: '', author: '', pages: '', genre: '' })
-              }}
-            >
-              افزودن به قفسه
-            </button>
+            <div className="row" style={{ marginTop: 6 }}>
+              <input className="inp" placeholder="لینک تصویر جلد (اختیاری)" value={f.cover} onChange={e => setF({ ...f, cover: e.target.value })} />
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  if (!f.title.trim()) return
+                  up(d => {
+                    addBookToLibraryAndShelf(d, {
+                      title: f.title.trim(),
+                      author: f.author.trim(),
+                      pages: +en(f.pages) || 0,
+                      cover: f.cover.trim(),
+                    })
+                  })
+                  sfx.done()
+                  setF({ ...f, title: '', author: '', pages: '', cover: '' })
+                }}
+              >
+                <Plus size={15} />
+                <span>افزودن به قفسه</span>
+              </button>
+            </div>
           </Card>
-          <Lookup kind="book" />
+
+          <Lookup key="book" kind="book" />
+
+          {(s.books || []).length > 0 && (
+            <div className="row" style={{ margin: '10px 0 8px', gap: 8 }}>
+              <Search size={15} style={{ opacity: 0.7 }} />
+              <input
+                className="inp sm"
+                placeholder="جست‌وجو در قفسهٔ من (نام کتاب یا نویسنده)…"
+                value={shelfFilter}
+                onChange={e => setShelfFilter(e.target.value)}
+              />
+            </div>
+          )}
+
           <div className="shelf">
-            {s.books.map((b: any) => {
+            {filteredBooks.map((b: any) => {
               const pct = b.pages > 0 ? Math.min(100, Math.round(((b.page || 0) / b.pages) * 100)) : 0
               return (
                 <div className="bk" key={b.id}>
                   <CoverImg it={b} />
                   <div className="grow">
                     <b>{b.title}</b>
-                    <small>{b.author}</small>
+                    <small style={{ display: 'block' }}>{b.author || 'نویسنده ثبت نشده'}</small>
+                    {b.summary && <small className="lookup-summary" style={{ marginBottom: 4 }}>{b.summary}</small>}
                     <Chips
                       opts={[['want', 'می‌خوانم'], ['reading', 'در حال'], ['done', 'تمام']]}
                       val={b.status}
                       on={v => {
                         up(d => {
-                          d.books.find((k: any) => k.id === b.id).status = v
+                          const target = d.books.find((k: any) => k.id === b.id)
+                          if (target) target.status = v
+                          if (v === 'done' && b.pages > 0) {
+                            syncBookReadingProgress(d, b.id, b.pages)
+                          }
                         })
                         if (v === 'done') {
                           sfx.up()
@@ -114,7 +186,7 @@ export function Library() {
                             placeholder="صفحه"
                             onChange={e =>
                               up(d => {
-                                d.books.find((k: any) => k.id === b.id).page = Math.min(b.pages, +en(e.target.value) || 0)
+                                syncBookReadingProgress(d, b.id, Math.min(b.pages, +en(e.target.value) || 0))
                               })
                             }
                           />
@@ -124,79 +196,158 @@ export function Library() {
                     )}
                     <div className="row">
                       <button
+                        type="button"
                         className="x"
                         onClick={() =>
                           up(d => {
                             const k = d.books.find((q: any) => q.id === b.id)
-                            k.fav = !k.fav
+                            if (k) k.fav = !k.fav
                           })
                         }
                       >
                         {b.fav ? '💜' : '🤍'}
                       </button>
-                      <button className="x" onClick={() => up(d => { d.books = d.books.filter((q: any) => q.id !== b.id) })}>حذف</button>
+                      <button
+                        type="button"
+                        className="x"
+                        onClick={() =>
+                          up(d => {
+                            removeBookEverywhere(d, b.id)
+                          })
+                        }
+                      >
+                        حذف
+                      </button>
                     </div>
                   </div>
                 </div>
               )
             })}
           </div>
-          {s.books.length === 0 && <Empty t="قفسه هنوز خالی است." />}
+          {(s.books || []).length === 0 ? (
+            <Empty t="قفسه هنوز خالی است." />
+          ) : filteredBooks.length === 0 ? (
+            <Empty t="کتابی با این عنوان یا نویسنده در قفسه پیدا نشد." />
+          ) : null}
         </>
       ) : (
         <>
-          <Card title="فیلم یا سریال">
-            <input className="inp" placeholder="عنوان" value={f.title} onChange={e => setF({ ...f, title: e.target.value })} />
-            <div className="row">
-              <input className="inp" placeholder="ژانر" value={f.genre} onChange={e => setF({ ...f, genre: e.target.value })} />
-              <input className="inp num" style={{ width: 92 }} placeholder="قسمت‌ها" inputMode="numeric" value={f.pages} onChange={e => setF({ ...f, pages: e.target.value })} />
-            </div>
-            <button
-              className="btn"
-              onClick={() => {
-                if (!f.title.trim()) return
-                up(d => {
-                  d.shows.push({ id: Date.now(), title: f.title.trim(), genre: f.genre, eps: +en(f.pages) || 1, seen: 0 })
-                })
-                setF({ title: '', author: '', pages: '', genre: '' })
+          <Card title="پیشنهاد فیلم و سریال هوشمند">
+            <AiBtn
+              compact
+              label="پیشنهاد فیلم و سریال بر اساس سلیقهٔ من"
+              build={() => {
+                const titles = (s.shows || []).map((x: any) => `${x.title} (${x.genre || ''})`).slice(0, 12).join('، ')
+                return `لیست فیلم و سریال‌های فعلی کاربر: ${titles || 'هنوز ثبت نشده'}. بر این اساس ۴ فیلم یا سریال خوش‌ساخت (با نام فارسی و انگلیسی، ژانر و یک جمله توضیح) پیشنهاد بده.`
               }}
-            >
-              افزودن
-            </button>
+            />
           </Card>
-          <Lookup kind="show" />
+
+          <Card title="افزودن فیلم یا سریال">
+            <Chips
+              opts={[['movie', '🎬 فیلم سینمایی'], ['series', '📺 سریال']]}
+              val={f.kind || 'movie'}
+              on={v => setF({ ...f, kind: v })}
+            />
+            <input className="inp" style={{ marginTop: 6 }} placeholder="عنوان فیلم یا سریال…" value={f.title} onChange={e => setF({ ...f, title: e.target.value })} />
+            <div className="row" style={{ marginTop: 6 }}>
+              <input className="inp" placeholder="ژانر یا کارگردان" value={f.genre} onChange={e => setF({ ...f, genre: e.target.value })} />
+              <input
+                className="inp num"
+                style={{ width: 96 }}
+                placeholder={f.kind === 'series' ? 'تعداد قسمت' : 'قسمت (۱)'}
+                inputMode="numeric"
+                value={f.pages}
+                onChange={e => setF({ ...f, pages: e.target.value })}
+              />
+            </div>
+            <div className="row" style={{ marginTop: 6 }}>
+              <input className="inp" placeholder="لینک پوستر (اختیاری)" value={f.cover} onChange={e => setF({ ...f, cover: e.target.value })} />
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  if (!f.title.trim()) return
+                  up(d => {
+                    d.shows.unshift({
+                      id: Date.now(),
+                      title: f.title.trim(),
+                      genre: f.genre.trim(),
+                      eps: +en(f.pages) || 1,
+                      seen: 0,
+                      kind: f.kind || 'movie',
+                      cover: f.cover.trim(),
+                    })
+                  })
+                  sfx.done()
+                  setF({ ...f, title: '', pages: '', genre: '', cover: '' })
+                }}
+              >
+                <Plus size={15} />
+                <span>افزودن</span>
+              </button>
+            </div>
+          </Card>
+
+          <Lookup key="show" kind="show" />
+
+          {(s.shows || []).length > 0 && (
+            <div className="row" style={{ margin: '10px 0 8px', gap: 8 }}>
+              <Search size={15} style={{ opacity: 0.7 }} />
+              <input
+                className="inp sm"
+                placeholder="جست‌وجو در لیست تماشا (نام یا ژانر)…"
+                value={showFilter}
+                onChange={e => setShowFilter(e.target.value)}
+              />
+            </div>
+          )}
+
           <div className="shelf">
-            {s.shows.map((b: any) => (
+            {filteredShows.map((b: any) => (
               <div className="bk" key={b.id}>
                 <CoverImg it={b} kind="show" w={86} h={124} />
                 <div className="grow">
-                  <b>{b.title}</b>
-                  <small className="num">
-                    {b.genre} · {fa(b.seen)}/{fa(b.eps)} قسمت
+                  <div className="row" style={{ gap: 6 }}>
+                    <b>{b.title}</b>
+                    <span className="lookup-kind-pill">
+                      {b.kind === 'series' || (b.eps || 1) > 1 ? <Tv size={11} /> : <Film size={11} />}
+                      <span>{b.kind === 'series' || (b.eps || 1) > 1 ? 'سریال' : 'فیلم'}</span>
+                    </span>
+                  </div>
+                  <small className="num" style={{ display: 'block' }}>
+                    {b.genre || 'بدون ژانر'}
+                    {b.year ? ` · ${fa(b.year)}` : ''} · {fa(b.seen)}/{fa(b.eps)} قسمت
                   </small>
+                  {b.summary && <small className="lookup-summary">{b.summary}</small>}
                   <div className="meter thin" style={{ margin: '6px 0' }}>
                     <i style={{ width: Math.min(100, (b.seen / Math.max(1, b.eps)) * 100) + '%' }} />
                   </div>
                   <div className="row">
                     <button
+                      type="button"
                       className="btn sm"
                       onClick={() => {
                         up(d => {
                           const k = d.shows.find((q: any) => q.id === b.id)
-                          k.seen = Math.min(k.eps, k.seen + 1)
+                          if (k) k.seen = Math.min(k.eps, k.seen + 1)
                         })
                         sfx.tap()
                       }}
                     >
                       + قسمت
                     </button>
-                    <button className="x" onClick={() => up(d => { d.shows = d.shows.filter((q: any) => q.id !== b.id) })}>حذف</button>
+                    <button type="button" className="x" onClick={() => up(d => { d.shows = d.shows.filter((q: any) => q.id !== b.id) })}>حذف</button>
                   </div>
                 </div>
               </div>
             ))}
           </div>
-          {s.shows.length === 0 && <Empty t="هنوز چیزی برای تماشا نیست." />}
+          {(s.shows || []).length === 0 ? (
+            <Empty t="هنوز چیزی برای تماشا نیست." />
+          ) : filteredShows.length === 0 ? (
+            <Empty t="فیلم یا سریالی با این عبارت در لیست شما نیست." />
+          ) : null}
         </>
       )}
     </>

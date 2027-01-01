@@ -273,7 +273,12 @@ export function parseAssistant(raw: string, s: any): Reply {
     }
   }
 
-  if ((W.time || W.date || W.dur) && W.rest) {
+  const isQuestionOrAiRequest =
+    /[؟?]|پیشنهاد|توصیه|تحلیل|معرفی|بچین|توضیح|راهنمایی|راهنما|چیه|چیست|چطور|چگونه|چرا|کدام|کدوم|بگو|بنویس|کمکم|بررسی|مقایسه|کیس|(\s|^)بده(\s|$)/.test(
+      t
+    )
+
+  if (!isQuestionOrAiRequest && (W.time || W.date || W.dur) && W.rest) {
     const date = W.date || today
     const title = W.rest
     const dur = W.dur || 30

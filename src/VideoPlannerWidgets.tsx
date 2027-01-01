@@ -33,6 +33,7 @@ import {
 } from 'lucide-react'
 import { useLunar, gain } from './store'
 import { fa, todayIso } from './jalali'
+import { getUnifiedBookshelf } from './libraryHelpers'
 import { sfx, burst, floatEmoji, confetti, emitToast } from './fx'
 import {
   DEFAULT_PLANNER_WIDGETS,
@@ -2206,7 +2207,7 @@ export function PlannerKpiStripWidget({
   const glasses = s.water?.[t] || 0
   const steps = p.stepsByDay?.today || 0
   const stepsTarget = p.stepsTarget || 8000
-  const books = p.bookshelf || []
+  const books = getUnifiedBookshelf(s.books, p.bookshelf)
   const leadBook = books[0]
   const readPct = leadBook ? Math.round((leadBook.read / Math.max(1, leadBook.total)) * 100) : 0
   const budget = p.dailyBudget || { spent: 350000, limit: 1200000 }

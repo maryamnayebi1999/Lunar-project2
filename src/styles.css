@@ -2908,4 +2908,29 @@ select.inp option{color:#111;background:#fff}
 .fin-inst-row.is-done{border-color:rgba(141,255,184,.38)}
 .fin-status-txt{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700}
 
+.app-brand-icon{width:100%;height:100%;object-fit:cover;border-radius:99px;display:block}
+.featured-cover-photo{
+  position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.48;pointer-events:none;
+}
+.lib-tab-row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.lib-tab-btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px}
+.lookup-grid{display:grid;grid-template-columns:1.25fr 1fr;gap:8px;align-items:center}
+@media(max-width:640px){.lookup-grid{grid-template-columns:1fr}}
+.lookup-sub-wrap{display:flex;align-items:center;gap:6px;width:100%}
+.lookup-sub-wrap .inp{flex:1;min-width:0;width:auto}
+.lookup-sub-ic{opacity:.72;display:grid;place-items:center;flex:none}
+.lookup-res-row{align-items:flex-start}
+.lookup-src-pill{
+  font-size:10px;padding:2px 7px;border-radius:99px;
+  background:rgba(167,139,250,.18);color:var(--ac);border:1px solid rgba(167,139,250,.32);font-weight:700;
+}
+.lookup-kind-pill{
+  display:inline-flex;align-items:center;gap:3px;
+  font-size:10.5px;padding:2px 7px;border-radius:99px;
+  background:rgba(255,255,255,.08);color:var(--soft);border:1px solid var(--line);
+}
+.lookup-summary{
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+  opacity:.78;line-height:1.45;margin-top:2px;
+}
 

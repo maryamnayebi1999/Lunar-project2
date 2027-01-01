@@ -7,14 +7,29 @@ import { GoogleGenAI } from '@google/genai'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const PORT = Number(process.env.PORT) || 3000
 const MODEL = 'gemini-helium'
+const FALLBACK_MODEL = 'gemini-3.5-flash-lite'
+const AI_CALL_TIMEOUT_MS = 20_000
 const isProd = process.env.NODE_ENV === 'production'
 
-const ai = process.env.GEMINI_API_KEY
-  ? new GoogleGenAI({
-      apiKey: process.env.GEMINI_API_KEY,
+let _cachedKey = ''
+let _cachedAi: GoogleGenAI | null = null
+
+function getAi(): GoogleGenAI | null {
+  const key = (process.env.GEMINI_API_KEY || '').trim()
+  if (!key) {
+    _cachedKey = ''
+    _cachedAi = null
+    return null
+  }
+  if (!_cachedAi || _cachedKey !== key) {
+    _cachedKey = key
+    _cachedAi = new GoogleGenAI({
+      apiKey: key,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     })
-  : null
+  }
+  return _cachedAi
+}
 
 function lunarSystem(todayIso?: string, jalaliDate?: string, profileContext?: string) {
   const datePart = todayIso ? `امروز ${todayIso}${jalaliDate ? ` (${jalaliDate})` : ''} است.` : ''
@@ -53,19 +68,46 @@ function parseJsonPayload(raw: string): any {
   }
 }
 
-async function runWithRetry<T>(fn: () => Promise<T>, tries = 2): Promise<T> {
-  let lastErr: unknown
-  for (let i = 0; i < tries; i++) {
-    try {
-      return await fn()
-    } catch (err: any) {
-      lastErr = err
-      const status = Number(err?.status || err?.statusCode || 0)
-      if (status && status < 500 && status !== 429) throw err
-      if (i < tries - 1) await new Promise(r => setTimeout(r, 450 * (i + 1)))
-    }
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  return Promise.race([
+    promise.finally(() => {
+      if (timer) clearTimeout(timer)
+    }),
+    new Promise<T>((_, reject) => {
+      timer = setTimeout(() => {
+        const err: any = new Error('پاسخ سرویس هوش مصنوعی طولانی شد.')
+        err.status = 504
+        err.isTimeout = true
+        reject(err)
+      }, ms)
+    }),
+  ])
+}
+
+async function createInteractionWithFallback(
+  client: GoogleGenAI,
+  params: Omit<Parameters<GoogleGenAI['interactions']['create']>[0], 'model' | 'stream'>
+) {
+  const run = (model: string) =>
+    withTimeout(
+      client.interactions.create({
+        ...params,
+        model,
+        store: false,
+      } as any),
+      AI_CALL_TIMEOUT_MS
+    )
+
+  try {
+    return await run(MODEL)
+  } catch (err: any) {
+    const status = Number(err?.status || err?.statusCode || 0)
+    const retryable = Boolean(err?.isTimeout) || status === 429 || status >= 500 || !status
+    if (!retryable) throw err
+    console.warn(`[AI] Primary model ${MODEL} failed (${status || 'err'}), retrying with ${FALLBACK_MODEL}`)
+    return await run(FALLBACK_MODEL)
   }
-  throw lastErr
 }
 
 function sendAiError(res: express.Response, err: any) {
@@ -73,10 +115,13 @@ function sendAiError(res: express.Response, err: any) {
   const msg = String(err?.message || 'خطا در ارتباط با سرویس هوش مصنوعی')
   console.error('[AI API Error]', status || 500, msg.slice(0, 300))
   if (status === 401 || status === 403 || msg.includes('API_KEY_INVALID') || msg.includes('PERMISSION_DENIED')) {
-    return res.status(401).json({ error: 'کلید هوش مصنوعی معتبر نیست. آن را در بخش تنظیمات/Secrets بررسی کن.' })
+    return res.status(401).json({ error: 'کلید هوش مصنوعی معتبر نیست. آن را در بخش Settings > Secrets بررسی کن.' })
   }
   if (status === 429 || msg.includes('RESOURCE_EXHAUSTED')) {
     return res.status(429).json({ error: 'سهمیهٔ موقت هوش مصنوعی پر شده است. کمی بعد دوباره تلاش کن.' })
+  }
+  if (status === 504 || err?.isTimeout) {
+    return res.status(504).json({ error: 'پاسخ سرویس هوش مصنوعی طولانی شد. لطفاً یک بار دیگر تلاش کن.' })
   }
   return res.status(status >= 400 && status < 600 ? status : 500).json({ error: msg.slice(0, 220) })
 }
@@ -157,11 +202,13 @@ async function start() {
   })
 
   app.get('/api/ai/status', (_req, res) => {
-    res.json({ configured: Boolean(ai), model: MODEL })
+    res.setHeader('Cache-Control', 'no-store')
+    res.json({ configured: Boolean(getAi()), model: MODEL })
   })
 
   app.post('/api/ai/text', checkRateLimit, async (req, res) => {
-    if (!ai) {
+    const client = getAi()
+    if (!client) {
       return res.status(503).json({ error: 'سرویس هوش مصنوعی پیکربندی نشده است.' })
     }
     const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : ''
@@ -182,16 +229,12 @@ async function start() {
       : prompt.slice(0, 4000)
 
     try {
-      const interaction = await runWithRetry(() =>
-        ai.interactions.create({
-          model: MODEL,
-          input: inputText,
-          system_instruction: system || lunarSystem(todayIso, jalaliDate, profileContext),
-          generation_config: { thinking_level: thinking },
-          store: false,
-        })
-      )
-      const text = (interaction.output_text || '').trim()
+      const interaction: any = await createInteractionWithFallback(client, {
+        input: inputText,
+        system_instruction: system || lunarSystem(todayIso, jalaliDate, profileContext),
+        generation_config: { thinking_level: thinking },
+      })
+      const text = (interaction?.output_text || '').trim()
       if (!text) return res.status(502).json({ error: 'پاسخ خالی از سرویس هوش مصنوعی دریافت شد.' })
       return res.json({ text })
     } catch (err) {
@@ -200,7 +243,8 @@ async function start() {
   })
 
   app.post('/api/ai/json', checkRateLimit, async (req, res) => {
-    if (!ai) {
+    const client = getAi()
+    if (!client) {
       return res.status(503).json({ error: 'سرویس هوش مصنوعی پیکربندی نشده است.' })
     }
     const prompt = typeof req.body?.prompt === 'string' ? req.body.prompt.trim() : ''
@@ -214,21 +258,17 @@ async function start() {
     const thinking = normalizeThinking(req.body?.thinking, 'minimal')
 
     try {
-      const interaction = await runWithRetry(() =>
-        ai.interactions.create({
-          model: MODEL,
-          input: prompt.slice(0, 5000),
-          system_instruction:
-            lunarSystem(todayIso, jalaliDate, profileContext) +
-            '\nفقط یک JSON معتبر برگردان و هیچ متن اضافه‌ای خارج از JSON ننویس.',
-          generation_config: { thinking_level: thinking },
-          response_format: schema
-            ? { type: 'text', mime_type: 'application/json', schema }
-            : { type: 'text', mime_type: 'application/json' },
-          store: false,
-        })
-      )
-      const raw = (interaction.output_text || '').trim()
+      const interaction: any = await createInteractionWithFallback(client, {
+        input: prompt.slice(0, 5000),
+        system_instruction:
+          lunarSystem(todayIso, jalaliDate, profileContext) +
+          '\nفقط یک JSON معتبر برگردان و هیچ متن اضافه‌ای خارج از JSON ننویس.',
+        generation_config: { thinking_level: thinking },
+        response_format: schema
+          ? { type: 'text', mime_type: 'application/json', schema }
+          : { type: 'text', mime_type: 'application/json' },
+      })
+      const raw = (interaction?.output_text || '').trim()
       if (!raw) return res.status(502).json({ error: 'پاسخ ساختاریافته دریافت نشد.' })
       const data = parseJsonPayload(raw)
       return res.json({ data })
@@ -263,7 +303,7 @@ async function start() {
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`LUNAR server running on http://0.0.0.0:${PORT} (Gemini ${ai ? 'ready' : 'unconfigured'})`)
+    console.log(`LUNAR server running on http://0.0.0.0:${PORT} (Gemini ${getAi() ? 'ready' : 'unconfigured'})`)
   })
 }
 

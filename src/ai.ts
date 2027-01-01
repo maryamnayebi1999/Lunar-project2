@@ -7,8 +7,14 @@ let _checking: Promise<boolean> | null = null
 const listeners = new Set<() => void>()
 
 const AI_TIMEOUT_MS = 45_000
-const STATIC_HOST_MSG =
-  'برای فعال شدن هوش مصنوعی در گیت‌هاب‌پیجز، آدرس عمومی سرور پابلیش‌شدهٔ برنامه را در متغیر VITE_AI_API_BASE در تنظیمات GitHub Actions قرار بده.'
+
+function missingEndpointMessage(): string {
+  const host = typeof window !== 'undefined' ? window.location.hostname : ''
+  if (host.endsWith('github.io')) {
+    return 'برای فعال شدن هوش مصنوعی در گیت‌هاب‌پیجز، آدرس عمومی سرور پابلیش‌شدهٔ برنامه را در متغیر VITE_AI_API_BASE در تنظیمات GitHub Actions قرار بده.'
+  }
+  return 'مسیر سرور هوش مصنوعی در دسترس نیست. لطفاً اپلیکیشن را مجدداً اجرا یا Publish کن.'
+}
 
 function resolveAiBase(): string {
   const raw = String((import.meta as any)?.env?.VITE_AI_API_BASE || '').trim()
@@ -38,7 +44,7 @@ async function fetchAi(path: string, init?: RequestInit): Promise<Response> {
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), AI_TIMEOUT_MS)
   try {
-    return await fetch(aiUrl(path), { ...init, signal: ctrl.signal })
+    return await fetch(aiUrl(path), { cache: 'no-store', ...init, signal: ctrl.signal })
   } catch (err: any) {
     if (err?.name === 'AbortError') {
       throw new Error('پاسخ هوش مصنوعی طولانی شد. لطفاً یک بار دیگر تلاش کن.')
@@ -96,7 +102,7 @@ export async function askText(
     }),
   })
   if (!isJsonResponse(r)) {
-    throw new Error(r.status === 404 || r.status === 405 ? STATIC_HOST_MSG : `خطای ${r.status} در ارتباط با هوش مصنوعی`)
+    throw new Error(r.status === 404 || r.status === 405 ? missingEndpointMessage() : `خطای ${r.status} در ارتباط با هوش مصنوعی`)
   }
   const j = await r.json().catch(() => ({}))
   if (!r.ok) {
@@ -125,7 +131,7 @@ export async function askJson<T = any>(
     }),
   })
   if (!isJsonResponse(r)) {
-    throw new Error(r.status === 404 || r.status === 405 ? STATIC_HOST_MSG : `خطای ${r.status} در ارتباط با هوش مصنوعی`)
+    throw new Error(r.status === 404 || r.status === 405 ? missingEndpointMessage() : `خطای ${r.status} در ارتباط با هوش مصنوعی`)
   }
   const j = await r.json().catch(() => ({}))
   if (!r.ok) {
@@ -218,7 +224,33 @@ const ASSISTANT_SCHEMA = {
     reply: { type: 'string' },
     actions: {
       type: 'array',
-      items: { type: 'object' },
+      items: {
+        type: 'object',
+        properties: {
+          type: {
+            type: 'string',
+            enum: ['task', 'note', 'water', 'weight', 'sleep', 'mood', 'fin', 'med', 'shop', 'habit', 'goal', 'event'],
+          },
+          title: { type: 'string' },
+          text: { type: 'string' },
+          name: { type: 'string' },
+          date: { type: 'string' },
+          time: { type: 'string' },
+          dur: { type: 'number' },
+          pri: { type: 'number' },
+          cat: { type: 'string' },
+          kind: { type: 'string' },
+          note: { type: 'string' },
+          emoji: { type: 'string' },
+          n: { type: 'number' },
+          v: { type: 'number' },
+          amount: { type: 'number' },
+          jm: { type: 'number' },
+          jd: { type: 'number' },
+          jy: { type: 'number' },
+        },
+        required: ['type'],
+      },
     },
   },
   required: ['reply', 'actions'],
@@ -253,7 +285,7 @@ export async function aiAssistant(raw: string, s: any, history: { role: string; 
 - {"type":"event","title":"","kind":"birthday|anniv|occasion|other","jm":1,"jd":1,"jy":0}
 مبالغ به تومان، تاریخ‌ها میلادی ISO و jm/jd ماه و روز جلالی‌اند.`
   const j = await askJson<{ reply?: string; actions?: any[] }>(prompt, ASSISTANT_SCHEMA, 'minimal')
-  const acts = Array.isArray(j?.actions) ? j.actions : []
+  const acts = (Array.isArray(j?.actions) ? j.actions : []).filter(a => a && typeof a.type === 'string' && a.type.trim())
   return {
     reply: String(j?.reply || 'انجام شد 🌙'),
     actions: acts,

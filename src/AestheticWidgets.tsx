@@ -38,12 +38,18 @@ import { StatusTag } from './sec_career'
 import { ART, ZONE_ART, BannerSceneId } from './assets/art'
 import {
   DEFAULT_PLANNER_WIDGETS,
-  BookshelfBook,
   computeSunArcPoint,
   calculateReadingFinishDays,
   formatMinutesRange,
   computeSleepStats,
 } from './plannerDefaults'
+import {
+  getUnifiedBookshelf,
+  addBookToLibraryAndShelf,
+  syncBookReadingProgress,
+  removeBookEverywhere,
+  type UnifiedShelfBook,
+} from './libraryHelpers'
 
 export { LandscapeBanner, type LandscapeTheme } from './HeroBannerEngine'
 
@@ -810,7 +816,10 @@ export function AestheticHabitsGrid({ onOpenHabits }: { onOpenHabits?: () => voi
    ======================================================== */
 export function WoodenBookshelfWidget({ onOpenLibrary }: { onOpenLibrary?: () => void }) {
   const [s, up] = useLunar()
-  const books: BookshelfBook[] = s.planner?.bookshelf?.length ? s.planner.bookshelf : DEFAULT_PLANNER_WIDGETS().bookshelf
+  const books: UnifiedShelfBook[] = useMemo(
+    () => getUnifiedBookshelf(s.books, s.planner?.bookshelf),
+    [s.books, s.planner?.bookshelf]
+  )
   const [activeBookId, setActiveBookId] = useState<number | null>(null)
   const [candleLit, setCandleLit] = useState(true)
   const [catBlink, setCatBlink] = useState(false)
@@ -838,8 +847,7 @@ export function WoodenBookshelfWidget({ onOpenLibrary }: { onOpenLibrary?: () =>
     const clamped = Math.max(0, Math.min(book.total, Math.round(nextRead)))
     const delta = clamped - book.read
     up(d => {
-      const target = d.planner.bookshelf.find((b: any) => b.id === bookId)
-      if (target) target.read = clamped
+      syncBookReadingProgress(d, bookId, clamped)
     })
     sfx.page()
     if (delta > 0) {
@@ -854,36 +862,22 @@ export function WoodenBookshelfWidget({ onOpenLibrary }: { onOpenLibrary?: () =>
   }
 
   const updateQuote = (bookId: number, quote: string) => {
+    const book = books.find(b => b.id === bookId)
+    if (!book) return
     up(d => {
-      const target = d.planner.bookshelf.find((b: any) => b.id === bookId)
-      if (target) target.quote = quote
+      syncBookReadingProgress(d, bookId, book.read, quote)
     })
   }
 
   const addBook = (e: any) => {
     e.preventDefault()
     if (!newTitle.trim()) return
-    const palette = [
-      ['#2563eb', '#172554'],
-      ['#db2777', '#500724'],
-      ['#059669', '#064e3b'],
-      ['#d97706', '#78350f'],
-      ['#7c3aed', '#2e1065'],
-    ]
-    const pair = palette[books.length % palette.length]
-    const total = Math.max(40, parseInt(newPages, 10) || 280)
+    const total = Math.max(20, parseInt(newPages, 10) || 280)
     up(d => {
-      d.planner.bookshelf.push({
-        id: Date.now(),
+      addBookToLibraryAndShelf(d, {
         title: newTitle.trim(),
-        faTitle: newTitle.trim(),
         author: newAuthor.trim() || 'کتابخانه رویا',
-        total,
-        read: 0,
-        color1: pair[0],
-        color2: pair[1],
-        cat: 'مطالعه آزاد',
-        quote: '',
+        pages: total,
       })
     })
     setNewTitle('')
@@ -891,6 +885,7 @@ export function WoodenBookshelfWidget({ onOpenLibrary }: { onOpenLibrary?: () =>
     setNewPages('300')
     setAdding(false)
     sfx.tap()
+    emitToast('کتاب به قفسه و کتابخانه اضافه شد', newTitle.trim(), 'xp')
   }
 
   const paceInfo = activeBook ? calculateReadingFinishDays(activeBook.total, activeBook.read, 20) : null
@@ -943,6 +938,9 @@ export function WoodenBookshelfWidget({ onOpenLibrary }: { onOpenLibrary?: () =>
                   }}
                 >
                   <div className="featured-book-cover" style={{ background: `linear-gradient(155deg, ${fb.color1}, ${fb.color2})` }}>
+                    {fb.cover && (
+                      <img src={fb.cover} alt="" className="featured-cover-photo" referrerPolicy="no-referrer" loading="lazy" />
+                    )}
                     <span className="cover-ribbon" />
                     <b className="cover-name">{fb.title}</b>
                     <small className="cover-author ell">{fb.author}</small>
@@ -1114,14 +1112,28 @@ export function WoodenBookshelfWidget({ onOpenLibrary }: { onOpenLibrary?: () =>
                   : `${fa(paceInfo.remaining)} صفحه مانده؛ با روزی ۲۰ صفحه تا ${fa(paceInfo.daysLeft)} روز دیگر تمام می‌شود.`}
               </p>
 
-              <div className="spread-footer-actions">
+              <div className="spread-footer-actions row" style={{ gap: 8 }}>
                 <button
                   type="button"
                   className="spread-finish-btn"
+                  style={{ flex: 1 }}
                   onClick={e => setPages(activeBook.id, activeBook.total, e)}
                   disabled={paceInfo.remaining === 0}
                 >
                   {paceInfo.remaining === 0 ? 'تمام شده ✓' : 'علامت‌گذاری به‌عنوان تمام‌شده'}
+                </button>
+                <button
+                  type="button"
+                  className="btn sm ghost"
+                  onClick={() => {
+                    const idToRemove = activeBook.id
+                    setActiveBookId(null)
+                    up(d => {
+                      removeBookEverywhere(d, idToRemove)
+                    })
+                  }}
+                >
+                  حذف از قفسه
                 </button>
               </div>
             </div>

@@ -256,7 +256,9 @@ export default function App() {
       </div>
       <Stars />
       <header className="top">
-        <div className={'avatar sm fr-' + frameFor(lv)}>🧙‍♀️</div>
+        <div className={'avatar sm fr-' + frameFor(lv)} title="LUNAR">
+          <img src="./icon-192.png" alt="LUNAR" className="app-brand-icon" />
+        </div>
         <div className="grow">
           <div className="row between" style={{ gap: 6, flexWrap: 'nowrap' }}>
             <b style={{ whiteSpace: 'nowrap' }}>{lang === 'en' ? 'LUNAR · Roya' : 'LUNAR رویا'} · {fa(lv)}</b>

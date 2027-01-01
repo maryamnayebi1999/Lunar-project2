@@ -42,36 +42,51 @@ export function Cover({ title, w = 90, h = 130, kind = 'book' }: { title: string
       </defs>
       <rect width={w} height={h} fill={`url(#${id})`} />
       <rect width={w} height={h} fill={`url(#${id}sh)`} />
-      <rect x="0" y="0" width={w * 0.085} height={h} fill="#000" opacity=".26" />
-      <line x1={w * 0.085} x2={w * 0.085} y1="0" y2={h} stroke={p[2]} strokeOpacity=".35" strokeWidth="1" />
-      {stars.map((s, i) => (
-        <circle key={i} cx={s[0]} cy={s[1]} r={s[2]} fill={p[2]} opacity=".82" />
-      ))}
-      <g transform={`translate(${w / 2} ${h * 0.42})`} fill={p[2]} stroke={p[2]}>
-        {sym === 0 && (
-          <>
-            <circle r={w * 0.22} />
-            <circle cx={w * 0.1} cy={-w * 0.04} r={w * 0.2} fill={p[0]} stroke="none" />
-          </>
-        )}
-        {sym === 1 && (
-          <path
-            d={`M0 ${-w * 0.26} L${w * 0.06} ${-w * 0.06} L${w * 0.26} 0 L${w * 0.06} ${w * 0.06} L0 ${w * 0.26} L${-w * 0.06} ${w * 0.06} L${-w * 0.26} 0 L${-w * 0.06} ${-w * 0.06}Z`}
-            stroke="none"
-          />
-        )}
-        {sym === 2 &&
-          Array.from({ length: 6 }).map((_, i) => (
-            <ellipse key={i} rx={w * 0.065} ry={w * 0.17} cy={-w * 0.14} transform={`rotate(${i * 60})`} stroke="none" opacity=".88" />
+      {kind === 'show' ? (
+        <>
+          <rect x="0" y="0" width={w} height={h * 0.14} fill="#000" opacity=".28" />
+          {[0.14, 0.34, 0.54, 0.74, 0.9].map((rx, i) => (
+            <rect key={i} x={w * rx - 3} y="3" width="6" height={Math.max(4, h * 0.06)} rx="1.5" fill={p[2]} opacity=".55" />
           ))}
-        {sym === 3 && <path d={`M${-w * 0.21} ${w * 0.12} L0 ${-w * 0.22} L${w * 0.21} ${w * 0.12}Z`} fill="none" strokeWidth="2" />}
-        {sym === 4 && (
-          <>
-            <circle r={w * 0.21} fill="none" strokeWidth="2" />
-            <circle r={w * 0.08} stroke="none" />
-          </>
-        )}
-      </g>
+          <g transform={`translate(${w / 2} ${h * 0.44})`}>
+            <circle r={w * 0.24} fill="rgba(0,0,0,.28)" stroke={p[2]} strokeOpacity=".6" strokeWidth="1.4" />
+            <polygon points={`${-w * 0.07},${-w * 0.11} ${w * 0.13},0 ${-w * 0.07},${w * 0.11}`} fill={p[2]} />
+          </g>
+        </>
+      ) : (
+        <>
+          <rect x="0" y="0" width={w * 0.085} height={h} fill="#000" opacity=".26" />
+          <line x1={w * 0.085} x2={w * 0.085} y1="0" y2={h} stroke={p[2]} strokeOpacity=".35" strokeWidth="1" />
+          {stars.map((s, i) => (
+            <circle key={i} cx={s[0]} cy={s[1]} r={s[2]} fill={p[2]} opacity=".82" />
+          ))}
+          <g transform={`translate(${w / 2} ${h * 0.42})`} fill={p[2]} stroke={p[2]}>
+            {sym === 0 && (
+              <>
+                <circle r={w * 0.22} />
+                <circle cx={w * 0.1} cy={-w * 0.04} r={w * 0.2} fill={p[0]} stroke="none" />
+              </>
+            )}
+            {sym === 1 && (
+              <path
+                d={`M0 ${-w * 0.26} L${w * 0.06} ${-w * 0.06} L${w * 0.26} 0 L${w * 0.06} ${w * 0.06} L0 ${w * 0.26} L${-w * 0.06} ${w * 0.06} L${-w * 0.26} 0 L${-w * 0.06} ${-w * 0.06}Z`}
+                stroke="none"
+              />
+            )}
+            {sym === 2 &&
+              Array.from({ length: 6 }).map((_, i) => (
+                <ellipse key={i} rx={w * 0.065} ry={w * 0.17} cy={-w * 0.14} transform={`rotate(${i * 60})`} stroke="none" opacity=".88" />
+              ))}
+            {sym === 3 && <path d={`M${-w * 0.21} ${w * 0.12} L0 ${-w * 0.22} L${w * 0.21} ${w * 0.12}Z`} fill="none" strokeWidth="2" />}
+            {sym === 4 && (
+              <>
+                <circle r={w * 0.21} fill="none" strokeWidth="2" />
+                <circle r={w * 0.08} stroke="none" />
+              </>
+            )}
+          </g>
+        </>
+      )}
       <text x={w / 2} y={h - 14} textAnchor="middle" fontSize={Math.max(8.5, w / 9.2)} fill="#fff" fontWeight="700">
         {(title || '').slice(0, 16)}
       </text>
